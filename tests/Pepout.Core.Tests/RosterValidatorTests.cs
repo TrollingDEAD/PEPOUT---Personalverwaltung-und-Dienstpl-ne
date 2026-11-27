@@ -80,6 +80,45 @@ public class ShiftParserTests
     [InlineData("9-9")]
     public void RejectsInvalid(string input) => Assert.Null(ShiftParser.Parse(input, Templates));
 
+    [Theory]
+    [InlineData("9-16", 30)]     // 7 h  -> 30 Min
+    [InlineData("9-18", 30)]     // 9 h  -> 30 Min
+    [InlineData("9:30-20", 45)]  // 10,5 h -> 45 Min
+    [InlineData("9-13", 0)]
+    public void DefaultBreak_FollowsArbZG(string input, int expected) =>
+        Assert.Equal(expected, ShiftParser.Parse(input, Templates)!.BreakMinutes);
+
+    [Fact]
+    public void Through_HasStandardTimesAndNetHours()
+    {
+        var e = ShiftParser.Parse("d", Templates)!;
+        Assert.Equal(AssignmentKind.Through, e.Kind);
+        Assert.Equal(9.75, e.NetHours);
+        Assert.Equal("DURCH", ShiftParser.Format(e));
+        Assert.Equal("09:30 - 20:00", ShiftParser.FormatPosting(e));
+    }
+
+    [Fact]
+    public void Posting_UsesShortWords()
+    {
+        Assert.Equal("09:30 - 18:00", ShiftParser.FormatPosting(ShiftParser.Parse("9:30-18", Templates)!));
+        Assert.Equal("Urlaub", ShiftParser.FormatPosting(ShiftParser.Parse("u", Templates)!));
+        Assert.Equal("frei", ShiftParser.FormatPosting(ShiftParser.Parse("frei", Templates)!));
+        Assert.Equal("", ShiftParser.FormatPosting(ShiftEntry.Unplanned));
+    }
+
+    [Fact]
+    public void WeekHours_CreditsAbsenceDays_UpTo5()
+    {
+        var vac = new ShiftEntry(AssignmentKind.Vacation);
+        var work = ShiftParser.Parse("9:30-18", Templates)!;   // 8 h netto
+
+        Assert.Equal(40, WeekHours.Calculate(Enumerable.Repeat(vac, 7), 40));            // 7 Urlaubstage -> 5 zählen
+        Assert.Equal(48, WeekHours.Calculate([work, vac, vac, vac, vac, vac], 40));      // 8 + 5×8
+        Assert.Equal(32, WeekHours.Calculate(Enumerable.Repeat(work, 4), 40));
+        Assert.Equal(16, WeekHours.Calculate(Enumerable.Repeat(work, 2), 0));            // Aushilfe ohne Soll
+    }
+
     [Fact]
     public void NetHours_SubtractBreak() =>
         Assert.Equal(8.0, ShiftParser.Parse("9:30-18:00", Templates)!.NetHours);

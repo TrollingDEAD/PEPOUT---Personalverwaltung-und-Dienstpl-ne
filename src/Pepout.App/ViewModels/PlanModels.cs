@@ -24,7 +24,7 @@ public static class Palette
     public static readonly Brush Violation = B("#F0605A");
 
     // Halbtransparente Töne: lesbar auf dunklem und hellem Hintergrund.
-    private static readonly Brush Early = B("#66F2B134"), Late = B("#6642A5F5"), Free = B("#33909090"),
+    public static readonly Brush Early = B("#66F2B134"), Late = B("#6642A5F5"), Free = B("#33909090"),
         Vacation = B("#6643A047"), Sick = B("#66E53935"), School = B("#669C27B0"),
         Seminar = B("#6600ACC1"), Through = B("#66FF9800");
 
@@ -57,6 +57,10 @@ public partial class DayCell(PlanViewModel plan, PlanRow row, DateOnly date) : O
     }
 
     public Brush Background => Palette.For(_entry);
+    public string PauseText => _entry.HasTimes ? _entry.BreakMinutes.ToString() : "";
+    public string HoursText => _entry.HasTimes ? _entry.NetHours.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) : "";
+    /// <summary>Text für den Aushang (Druck).</summary>
+    public string PostingText => ShiftParser.FormatPosting(_entry);
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Border))] private string? _violation;
     public Brush Border => Violation is null ? Brushes.Transparent : Palette.Violation;
@@ -66,6 +70,9 @@ public partial class DayCell(PlanViewModel plan, PlanRow row, DateOnly date) : O
         _entry = e;
         OnPropertyChanged(nameof(Text));
         OnPropertyChanged(nameof(Background));
+        OnPropertyChanged(nameof(PauseText));
+        OnPropertyChanged(nameof(HoursText));
+        OnPropertyChanged(nameof(PostingText));
     }
 
     /// <summary>Zeigt nach einer Eingabe den normalisierten Wert (oder den alten bei ungültiger Eingabe).</summary>
@@ -81,9 +88,10 @@ public partial class PlanRow(PlanViewModel plan, Employee? employee, string titl
     public bool IsHeader => Employee is null;
     public string Title { get; } = title;
     public DayCell[] Cells { get; set; } = [];
-    public string SollText => Employee is null ? "" : Employee.WeeklyHours.ToString("0.#");
+    public string SollText => Employee is not { WeeklyHours: > 0 } e ? "" : e.WeeklyHours.ToString("0.#");
 
     [ObservableProperty] private string _weekHoursText = "";
+    [ObservableProperty] private string _deltaText = "";
 
     public string Note
     {
@@ -104,4 +112,5 @@ public partial class CoverageCell : ObservableObject
 {
     [ObservableProperty] private int _early;
     [ObservableProperty] private int _late;
+    [ObservableProperty] private int _vacation;
 }

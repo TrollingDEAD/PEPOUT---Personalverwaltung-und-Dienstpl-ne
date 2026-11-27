@@ -7,10 +7,13 @@ using Pepout.App.ViewModels;
 
 namespace Pepout.App.Views;
 
-/// <summary>Wochenraster im Layout der bisherigen Tabelle. Im Druckmodus nur Text (immer hell), sonst editierbar.</summary>
+/// <summary>
+/// Wochenraster. Bearbeitungsansicht: volle Breite mit Pause, Std, Σ, Soll, ±, Hinweisen und Besetzung.
+/// Druckansicht ("Aushang"): nur Name, Tage und Hinweise – ohne Rechenwerte und Warnungen, immer hell.
+/// </summary>
 public class PlanGridView : UserControl
 {
-    private const double NameW = 200, DayW = 120, HoursW = 54, SollW = 46, NoteW = 270, RowH = 28;
+    private const double RowH = 28, PrintRowH = 32;
 
     public bool IsPrint { get; set; }
 
@@ -20,18 +23,33 @@ public class PlanGridView : UserControl
     {
         DataContextChanged += (_, e) =>
         {
-            if (_vm is not null) _vm.RowsRebuilt -= Rebuild;
+            Unhook();
             _vm = e.NewValue as PlanViewModel;
-            if (_vm is not null) { _vm.RowsRebuilt += Rebuild; Rebuild(); }
+            Hook();
+            Rebuild();
         };
-        Unloaded += (_, _) => { if (_vm is not null) _vm.RowsRebuilt -= Rebuild; };
+        // Tab-Wechsel entlädt das Control: beim erneuten Anzeigen wieder anmelden und neu aufbauen.
+        Loaded += (_, _) => { Hook(); Rebuild(); };
+        Unloaded += (_, _) => Unhook();
+    }
+
+    private void Hook()
+    {
+        if (_vm is null) return;
+        _vm.RowsRebuilt -= Rebuild;
+        _vm.RowsRebuilt += Rebuild;
+    }
+
+    private void Unhook()
+    {
+        if (_vm is not null) _vm.RowsRebuilt -= Rebuild;
     }
 
     /// <summary>Für den Druck: helle Farben unabhängig vom aktuellen Theme.</summary>
     private void ApplyPrintTheme()
     {
         Foreground = Brushes.Black;
-        Resources[Palette.KeyGrid] = new SolidColorBrush(Color.FromRgb(0x9A, 0x9A, 0x9A));
+        Resources[Palette.KeyGrid] = new SolidColorBrush(Color.FromRgb(0x80, 0x80, 0x80));
         Resources[Palette.KeyHeader] = new SolidColorBrush(Color.FromRgb(0xE3, 0xE8, 0xEE));
         Resources[Palette.KeySection] = new SolidColorBrush(Color.FromRgb(0xC9, 0xD3, 0xDF));
         Resources[Palette.KeyCell] = Brushes.White;
@@ -41,29 +59,46 @@ public class PlanGridView : UserControl
     {
         if (_vm is null) return;
         if (IsPrint) ApplyPrintTheme();
-        var vm = _vm;
+        Content = IsPrint ? BuildPosting(_vm) : BuildEditor(_vm);
+    }
+
+    // ------------------------------------------------------------------ Bearbeitung
+
+    private Grid BuildEditor(PlanViewModel vm)
+    {
         var g = new Grid { SnapsToDevicePixels = true };
 
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(NameW) });
-        for (var i = 0; i < 7; i++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(DayW) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(HoursW) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SollW) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(NoteW) });
-        const int cHours = 8, cSoll = 9, cNote = 10, cols = 11;
+        // Spalten: Name | 7 × (Schicht, Pause, Std) | Σ Std | Soll | ± | Hinweise
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star), MinWidth = 170 });
+        for (var i = 0; i < 7; i++)
+        {
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.3, GridUnitType.Star), MinWidth = 92 });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
+        }
+        const int cSum = 22, cSoll = 23, cDelta = 24, cNote = 25, cols = 26;
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(54) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(54) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.4, GridUnitType.Star), MinWidth = 170 });
 
         void NewRow() => g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowH) });
 
-        NewRow(); NewRow();
-        Put(g, Label(vm.Title, Palette.KeyHeader, bold: true, left: true), 0, 0, 2, 1);
+        NewRow(); NewRow(); NewRow();
+        Put(g, Label(vm.Title, Palette.KeyHeader, bold: true, left: true), 0, 0, 3, 1);
         for (var i = 0; i < 7; i++)
         {
-            Put(g, Label(vm.DayName(i), Palette.KeyHeader, bold: true), 0, 1 + i);
-            Put(g, Label(vm.DayDate(i), Palette.KeyHeader), 1, 1 + i);
+            Put(g, Label(vm.DayName(i), Palette.KeyHeader, bold: true), 0, 1 + i * 3, 1, 3);
+            Put(g, Label(vm.DayDate(i), Palette.KeyHeader), 1, 1 + i * 3, 1, 3);
+            Put(g, Label("Schicht", Palette.KeyHeader, small: true), 2, 1 + i * 3);
+            Put(g, Label("Pause", Palette.KeyHeader, small: true), 2, 2 + i * 3);
+            Put(g, Label("Std", Palette.KeyHeader, small: true), 2, 3 + i * 3);
         }
-        Put(g, Label("Std", Palette.KeyHeader, bold: true), 0, cHours, 2, 1);
-        Put(g, Label("Soll", Palette.KeyHeader, bold: true), 0, cSoll, 2, 1);
-        Put(g, Label("Bemerkung", Palette.KeyHeader, bold: true), 0, cNote, 2, 1);
-        var r = 2;
+        Put(g, Label("Σ Std", Palette.KeyHeader, bold: true), 0, cSum, 3, 1);
+        Put(g, Label("Soll", Palette.KeyHeader, bold: true), 0, cSoll, 3, 1);
+        Put(g, Label("±", Palette.KeyHeader, bold: true), 0, cDelta, 3, 1);
+        Put(g, Label("Hinweise", Palette.KeyHeader, bold: true), 0, cNote, 3, 1);
+        var r = 3;
 
         foreach (var row in vm.Rows)
         {
@@ -76,32 +111,147 @@ public class PlanGridView : UserControl
             }
 
             Put(g, Label(row.Title, Palette.KeyCell, left: true), r, 0);
-            for (var i = 0; i < 7; i++) Put(g, DayElement(row.Cells[i]), r, 1 + i);
-
-            var hours = Label("", Palette.KeyCell);
-            ((TextBlock)((Border)hours).Child).SetBinding(TextBlock.TextProperty, new Binding(nameof(PlanRow.WeekHoursText)) { Source = row });
-            Put(g, hours, r, cHours);
+            for (var i = 0; i < 7; i++)
+            {
+                var cell = row.Cells[i];
+                Put(g, EditorCell(cell), r, 1 + i * 3);
+                Put(g, BoundLabel(cell, nameof(DayCell.PauseText), cell, tinted: true), r, 2 + i * 3);
+                Put(g, BoundLabel(cell, nameof(DayCell.HoursText), cell, tinted: true), r, 3 + i * 3);
+            }
+            Put(g, BoundLabel(row, nameof(PlanRow.WeekHoursText), null, bold: true), r, cSum);
             Put(g, Label(row.SollText, Palette.KeyCell), r, cSoll);
-            Put(g, NoteElement(row), r, cNote);
+            Put(g, BoundLabel(row, nameof(PlanRow.DeltaText), null), r, cDelta);
+            Put(g, NoteCell(row), r, cNote);
             r++;
         }
 
-        foreach (var early in new[] { true, false })
+        // Besetzung je Tag
+        var summary = new (string Label, string Prop)[]
+        {
+            ("Früh VK", nameof(CoverageCell.Early)),
+            ("Spät VK", nameof(CoverageCell.Late)),
+            ("Im Urlaub", nameof(CoverageCell.Vacation)),
+        };
+        foreach (var (label, prop) in summary)
         {
             NewRow();
-            Put(g, Label(early ? "Früh VK" : "Spät VK", Palette.KeyHeader, bold: true, left: true), r, 0);
+            Put(g, Label(label, Palette.KeyHeader, bold: true, left: true), r, 0);
             for (var i = 0; i < 7; i++)
             {
                 var b = (Border)Label("", Palette.KeyHeader, bold: true);
-                ((TextBlock)b.Child).SetBinding(TextBlock.TextProperty,
-                    new Binding(early ? nameof(CoverageCell.Early) : nameof(CoverageCell.Late)) { Source = vm.Coverage[i] });
-                Put(g, b, r, 1 + i);
+                ((TextBlock)b.Child).SetBinding(TextBlock.TextProperty, new Binding(prop) { Source = vm.Coverage[i] });
+                Put(g, b, r, 1 + i * 3, 1, 3);
             }
             r++;
         }
-
-        Content = g;
+        return g;
     }
+
+    private static UIElement BoundLabel(object source, string prop, DayCell? tint, bool bold = false, bool tinted = false)
+    {
+        var b = Cell(Palette.KeyCell);
+        if (tinted && tint is not null)
+            b.SetBinding(Border.BackgroundProperty, new Binding(nameof(DayCell.Background)) { Source = tint });
+        var tb = new TextBlock
+        {
+            FontSize = 12, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
+            VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        tb.SetBinding(TextBlock.TextProperty, new Binding(prop) { Source = source });
+        b.Child = tb;
+        return b;
+    }
+
+    private UIElement EditorCell(DayCell cell)
+    {
+        var outer = Cell(Palette.KeyCell);
+        var inner = new Border { Margin = new Thickness(1), BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(3) };
+        inner.SetBinding(Border.BackgroundProperty, new Binding(nameof(DayCell.Background)) { Source = cell });
+        inner.SetBinding(Border.BorderBrushProperty, new Binding(nameof(DayCell.Border)) { Source = cell });
+        inner.SetBinding(ToolTipProperty, new Binding(nameof(DayCell.Violation)) { Source = cell });
+        inner.Child = Editor(new Binding(nameof(DayCell.Text)) { Source = cell, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.LostFocus }, center: true);
+        outer.Child = inner;
+        return outer;
+    }
+
+    private static UIElement NoteCell(PlanRow row)
+    {
+        var b = Cell(Palette.KeyCell);
+        b.Child = Editor(new Binding(nameof(PlanRow.Note)) { Source = row, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.LostFocus }, center: false);
+        return b;
+    }
+
+    // ------------------------------------------------------------------ Aushang (Druck)
+
+    private static Grid BuildPosting(PlanViewModel vm)
+    {
+        var g = new Grid { SnapsToDevicePixels = true, Background = Brushes.White };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.4, GridUnitType.Star), MinWidth = 230 });
+        for (var i = 0; i < 7; i++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star), MinWidth = 130 });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3.6, GridUnitType.Star), MinWidth = 300 });
+        const int cNote = 8, cols = 9;
+
+        void NewRow(double h = PrintRowH) => g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(h) });
+
+        NewRow(46);
+        var title = new TextBlock
+        {
+            Text = $"Dienstplan   {vm.Title}", FontSize = 24, FontWeight = FontWeights.Bold,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0),
+        };
+        Put(g, title, 0, 0, 1, cols);
+
+        NewRow();
+        Put(g, Label("Name", Palette.KeyHeader, bold: true, left: true, size: 15), 1, 0);
+        for (var i = 0; i < 7; i++) Put(g, Label(vm.DayShort(i), Palette.KeyHeader, bold: true, size: 15), 1, 1 + i);
+        Put(g, Label("Hinweise", Palette.KeyHeader, bold: true, left: true, size: 15), 1, cNote);
+        var r = 2;
+
+        foreach (var row in vm.Rows)
+        {
+            NewRow();
+            if (row.IsHeader)
+            {
+                Put(g, Label(row.Title, Palette.KeySection, bold: true, left: true, size: 15), r, 0, 1, cols);
+                r++;
+                continue;
+            }
+
+            Put(g, Label(row.Title, Palette.KeyCell, left: true, size: 15), r, 0);
+            for (var i = 0; i < 7; i++)
+            {
+                var cell = row.Cells[i];
+                var b = Cell(Palette.KeyCell);
+                b.SetBinding(Border.BackgroundProperty, new Binding(nameof(DayCell.Background)) { Source = cell });
+                var tb = new TextBlock { FontSize = 15, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+                tb.SetBinding(TextBlock.TextProperty, new Binding(nameof(DayCell.PostingText)) { Source = cell });
+                b.Child = tb;
+                Put(g, b, r, 1 + i);
+            }
+            Put(g, Label(row.Note, Palette.KeyCell, left: true, size: 14), r, cNote);
+            r++;
+        }
+
+        // Legende
+        NewRow(10);
+        r++;
+        NewRow();
+        Put(g, Label("Legende", Palette.KeyHeader, bold: true, left: true, size: 14), r, 0);
+        var legend = new (string Text, Brush Color)[]
+        {
+            ("Früh", Palette.Early), ("Spät", Palette.Late), ("frei", Palette.Free), ("Urlaub", Palette.Vacation),
+            ("Krank", Palette.Sick), ("Schule", Palette.School), ("Seminar", Palette.Seminar),
+        };
+        for (var i = 0; i < legend.Length; i++)
+        {
+            var b = (Border)Label(legend[i].Text, Palette.KeyCell, size: 14);
+            b.Background = legend[i].Color;
+            Put(g, b, r, 1 + i);
+        }
+        return g;
+    }
+
+    // ------------------------------------------------------------------ Bausteine
 
     private static void Put(Grid g, UIElement e, int row, int col, int rowSpan = 1, int colSpan = 1)
     {
@@ -118,56 +268,18 @@ public class PlanGridView : UserControl
         return b;
     }
 
-    private static UIElement Label(string text, string bgKey, bool bold = false, bool left = false)
+    private static UIElement Label(string text, string bgKey, bool bold = false, bool left = false, bool small = false, double size = 0)
     {
         var b = Cell(bgKey);
         b.Child = new TextBlock
         {
-            Text = text, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, FontSize = 12.5,
+            Text = text, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
+            FontSize = size > 0 ? size : small ? 11 : 12.5,
             Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
+            Opacity = small ? 0.75 : 1,
         };
-        return b;
-    }
-
-    private UIElement DayElement(DayCell cell)
-    {
-        var outer = Cell(Palette.KeyCell);
-        var inner = new Border { Margin = new Thickness(1), BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(3) };
-        inner.SetBinding(Border.BackgroundProperty, new Binding(nameof(DayCell.Background)) { Source = cell });
-        inner.SetBinding(Border.BorderBrushProperty, new Binding(nameof(DayCell.Border)) { Source = cell });
-        inner.SetBinding(ToolTipProperty, new Binding(nameof(DayCell.Violation)) { Source = cell });
-        outer.Child = inner;
-
-        if (IsPrint)
-        {
-            var tb = new TextBlock { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-            tb.SetBinding(TextBlock.TextProperty, new Binding(nameof(DayCell.Text)) { Source = cell });
-            inner.Child = tb;
-        }
-        else
-        {
-            inner.Child = Editor(new Binding(nameof(DayCell.Text)) { Source = cell, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.LostFocus },
-                center: true);
-        }
-        return outer;
-    }
-
-    private UIElement NoteElement(PlanRow row)
-    {
-        var b = Cell(Palette.KeyCell);
-        if (IsPrint)
-        {
-            var tb = new TextBlock { FontSize = 12.5, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-            tb.SetBinding(TextBlock.TextProperty, new Binding(nameof(PlanRow.Note)) { Source = row });
-            b.Child = tb;
-        }
-        else
-        {
-            b.Child = Editor(new Binding(nameof(PlanRow.Note)) { Source = row, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.LostFocus },
-                center: false);
-        }
         return b;
     }
 

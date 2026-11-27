@@ -1,7 +1,9 @@
 ﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Pepout.Core.Import;
+using Pepout.Core.Planning;
 using Pepout.Data;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -26,6 +28,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _ui = ui;
         InitializeComponent();
         DataContext = vm;
+        // Raster füllt mindestens die sichtbare Breite (Sternspalten dehnen sich), sonst horizontal scrollen.
+        PlanScroll.SizeChanged += (_, _) => PlanGrid.MinWidth = Math.Max(0, PlanScroll.ActualWidth - 20);
         Loaded += async (_, _) =>
         {
             await vm.StartCommand.ExecuteAsync(null);
@@ -47,22 +51,65 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "OpenDocument-Tabelle (*.ods)|*.ods", Title = "Dienstplan importieren" };
         if (dlg.ShowDialog(this) != true) return;
 
+        var path = dlg.FileName;
         try
         {
-            ImportedPlan plan;
-            await using (var f = File.OpenRead(dlg.FileName)) plan = OdsPlanImporter.Read(f);
+            Mouse.OverrideCursor = Cursors.Wait;
+            IReadOnlyList<string> sheets;
+            try
+            {
+                sheets = await Task.Run(() => { using var f = File.OpenRead(path); return OdsPlanImporter.ListSheets(f); });
+            }
+            finally { Mouse.OverrideCursor = null; }
 
+            var weekSheets = sheets.Where(s => s.StartsWith("KW", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (weekSheets.Count == 0) weekSheets = sheets.ToList();
+            var current = $"KW {WeekMath.IsoWeek(DateOnly.FromDateTime(DateTime.Today)):00}";
+
+            var picker = new SheetPickerWindow(weekSheets, current) { Owner = this };
+            if (picker.ShowDialog() != true) return;
+
+            var plans = new List<ImportedPlan>();
+            var failed = new List<string>();
+            Mouse.OverrideCursor = Cursors.Wait;
+            try
+            {
+                foreach (var sheet in picker.Selected)
+                {
+                    try
+                    {
+                        plans.Add(await Task.Run(() => { using var f = File.OpenRead(path); return OdsPlanImporter.Read(f, sheet); }));
+                    }
+                    catch (InvalidDataException ex) { failed.Add($"{sheet}: {ex.Message}"); }
+                }
+            }
+            finally { Mouse.OverrideCursor = null; }
+
+            if (plans.Count == 0)
+            {
+                MessageBox.Show(this, "Keine importierbaren Wochen gefunden.\n" + string.Join("\n", failed), "Import", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var first = plans[0];
             var ask = MessageBox.Show(this,
-                $"Woche ab {plan.Monday:dd.MM.yyyy}: {plan.Employees.Count} Mitarbeiter in {plan.Employees.Select(x => x.Department).Distinct().Count()} Abteilungen.\n\n" +
-                "Vorhandene Mitarbeiter (gleicher Name) werden aktualisiert, die Einträge dieser Woche überschrieben.\nImportieren?" +
-                (plan.Warnings.Count > 0 ? $"\n\nHinweise: {plan.Warnings.Count} Felder nicht erkannt." : ""),
+                $"{plans.Count} Woche(n): {string.Join(", ", plans.Select(p => $"{p.Sheet} ({p.Monday:dd.MM.yyyy})"))}\n" +
+                $"{first.Employees.Count} Mitarbeiter in {first.Employees.Select(x => x.Department).Distinct().Count()} Abteilungen.\n\n" +
+                "Vorhandene Mitarbeiter (gleicher Name) werden aktualisiert, die Einträge dieser Wochen überschrieben.\nImportieren?" +
+                (plans.Sum(p => p.Warnings.Count) > 0 ? $"\n\nHinweise: {plans.Sum(p => p.Warnings.Count)} Felder nicht erkannt." : "") +
+                (failed.Count > 0 ? $"\n\nÜbersprungen: {string.Join(", ", failed)}" : ""),
                 "Import", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (ask != MessageBoxResult.Yes) return;
 
-            var r = await _import.ImportAsync(plan);
+            int newEmp = 0, updEmp = 0, entries = 0;
+            foreach (var plan in plans)
+            {
+                var r = await _import.ImportAsync(plan);
+                newEmp += r.NewEmployees; updEmp = Math.Max(updEmp, r.UpdatedEmployees); entries += r.Entries;
+            }
             await _vm.Employees.LoadAsync();
-            _vm.Plan.Monday = plan.Monday;
-            _vm.Plan.Message = $"Import: {r.NewEmployees} neu, {r.UpdatedEmployees} aktualisiert, {r.Entries} Einträge";
+            _vm.Plan.Monday = first.Monday;
+            _vm.Plan.Message = $"Import: {plans.Count} Woche(n), {newEmp} neue Mitarbeiter, {entries} Einträge";
             Tabs.SelectedItem = PlanTab;
             await _vm.Plan.LoadAsync();
         }

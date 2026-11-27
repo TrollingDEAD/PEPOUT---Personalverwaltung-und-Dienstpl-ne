@@ -33,7 +33,7 @@ public class ShiftAssignment
         Kind = e.Kind; Start = e.Start; End = e.End; BreakMinutes = e.BreakMinutes;
     }
 
-    public bool IsWork => Kind == AssignmentKind.Work && Start is not null && End is not null;
+    public bool IsWork => ToEntry().HasTimes;
     public DateTime StartsAt => Date.ToDateTime(Start!.Value);
     public DateTime EndsAt => StartsAt + ToEntry().Span;
 }

@@ -3,7 +3,7 @@
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:views="clr-namespace:Pepout.App.Views"
-                 Title="PEPOUT – Personalverwaltung und Dienstplan" Height="820" Width="1560" MinHeight="600" MinWidth="1000"
+                 Title="PEPOUT – Personalverwaltung und Dienstplan" Height="880" Width="1700" MinHeight="600" MinWidth="1000" WindowState="Maximized"
                  ExtendsContentIntoTitleBar="True"
                  WindowBackdropType="Mica"
                  WindowCornerPreference="Round"
@@ -73,7 +73,7 @@
           </DockPanel>
 
           <TextBlock DockPanel.Dock="Top" Style="{StaticResource CaptionText}" Margin="2,0,0,8"
-                     Text="Eingabe: 1 = Früh · 2 = Spät · 3 = Büro · Zeit wie 9:30-18:00 (optional ,Pause) · u = Urlaub · k = Krank · frei · s = Schule · sem = Seminar · d = Durch · Enter = nächste Zeile" />
+                     Text="Eingabe: 1 = Früh · 2 = Spät · 3 = Büro · Zeit wie 9:30-18:00 (optional ,Pause; sonst gesetzliche Pause) · u = Urlaub · k = Krank · frei · s = Schule · sem = Seminar · d = Durch (9:30–20:00) · Enter = nächste Zeile" />
 
           <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Margin="0,10,0,0" MaxHeight="130"
                   Visibility="{Binding Plan.HasViolations, Converter={StaticResource BoolToVisibility}}">
@@ -84,8 +84,8 @@
           </Border>
 
           <Border Style="{StaticResource Card}" Padding="8">
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-              <views:PlanGridView DataContext="{Binding Plan}" HorizontalAlignment="Left" VerticalAlignment="Top" />
+            <ScrollViewer x:Name="PlanScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+              <views:PlanGridView x:Name="PlanGrid" DataContext="{Binding Plan}" HorizontalAlignment="Left" VerticalAlignment="Top" />
             </ScrollViewer>
           </Border>
         </DockPanel>

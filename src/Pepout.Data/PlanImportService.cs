@@ -45,6 +45,7 @@ public class PlanImportService(IDbContextFactory<PepoutDbContext> dbFactory)
             emp.IsTrainee = src.IsTrainee;
             emp.Role = src.Role;
             emp.SortOrder = src.Order;
+            if (src.WeeklyHours is { } soll) emp.WeeklyHours = soll;
             emp.IsActive = true;
             emp.Department = dept;
             matched.Add((src, emp));

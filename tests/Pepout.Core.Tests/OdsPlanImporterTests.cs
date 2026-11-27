@@ -36,12 +36,31 @@ public class OdsPlanImporterTests
             Row(T("Frau N. Probe (WS)"), Empty, T("KRANK")),
             Row(T("Früh VK"), Empty, T("5")));
 
+        // Zweites Blatt im neueren Layout: kein Spacer, Σ/Soll/±/Hinweise, Prüfzeilen vor dem ersten Abschnitt.
+        var rich = string.Concat(
+            Row(T("KW 4 · 2026"), string.Concat(days.Select(d => T(d) + Empty + Empty + Empty)), T("Σ"), Empty, Empty, T("Hinweise")),
+            Row(Empty,
+                "<table:table-cell office:value-type=\"date\" office:date-value=\"2026-01-19\"><text:p>19.01.2026</text:p></table:table-cell>"),
+            Row(T("Wochen-Check"), T("Beginn") + Empty + Empty + Empty,
+                string.Concat(Enumerable.Repeat(Empty, 24)), T("Σ Std"), T("Soll")),
+            Row(T("Wochen-Check Zeile"), T("9 Hinweise")),
+            Row(T("Abteilung B")),
+            Row(T("Frau Probe"),
+                Time("PT09H30M00S", "09:30") + Time("PT20H00M00S", "20:00") + Empty + Empty,   // Mo ohne Pause
+                T("DURCH") + Empty + Empty + Empty,                                            // Di
+                string.Concat(Enumerable.Repeat(Empty, 20)),
+                T("40,00"), T("40"), T("0,00"), T("MI → Hinweis")),
+            Row(T("Früh VK"), T("1")));
+
         var xml = $"""
             <?xml version="1.0" encoding="UTF-8"?>
             <office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
               xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
               xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">
-              <office:body><office:spreadsheet><table:table table:name="T">{rows}</table:table></office:spreadsheet></office:body>
+              <office:body><office:spreadsheet>
+                <table:table table:name="T">{rows}</table:table>
+                <table:table table:name="KW 4">{rich}</table:table>
+              </office:spreadsheet></office:body>
             </office:document-content>
             """;
 
@@ -88,6 +107,43 @@ public class OdsPlanImporterTests
     [Fact]
     public void StopsAtCoverageRows() =>
         Assert.DoesNotContain(OdsPlanImporter.Read(BuildOds()).Employees, e => e.LastName.Contains("VK"));
+
+    [Fact]
+    public void ListsSheetsAndReadsChosenSheet()
+    {
+        var names = OdsPlanImporter.ListSheets(BuildOds());
+        Assert.Equal(["T", "KW 4"], names);
+
+        var plan = OdsPlanImporter.Read(BuildOds(), "KW 4");
+        Assert.Equal("KW 4", plan.Sheet);
+        Assert.Equal(new DateOnly(2026, 1, 19), plan.Monday);
+        Assert.Single(plan.Employees);
+    }
+
+    [Fact]
+    public void ReadsRichLayout_SollNotesAndImplicitBreak()
+    {
+        var plan = OdsPlanImporter.Read(BuildOds(), "KW 4");
+        var e = plan.Employees[0];
+        Assert.Equal(40, e.WeeklyHours);
+        Assert.Equal("MI → Hinweis", e.Note);
+        // Pause nicht angegeben, 10,5 h Spanne -> gesetzliche 45 Min
+        Assert.Equal(AssignmentKind.Work, e.Days[0].Kind);
+        Assert.Equal(45, e.Days[0].BreakMinutes);
+        Assert.Equal(AssignmentKind.Through, e.Days[1].Kind);
+        Assert.Equal(9.75, e.Days[1].NetHours);
+    }
+
+    [Fact]
+    public void SkipsCheckRowsBeforeFirstSection()
+    {
+        var plan = OdsPlanImporter.Read(BuildOds(), "KW 4");
+        Assert.DoesNotContain(plan.Employees, x => x.LastName.Contains("Check"));
+    }
+
+    [Fact]
+    public void UnknownSheet_Throws() =>
+        Assert.Throws<InvalidDataException>(() => OdsPlanImporter.Read(BuildOds(), "gibt es nicht"));
 
     [Fact]
     public void RejectsNonOds() =>

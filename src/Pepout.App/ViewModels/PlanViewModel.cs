@@ -35,6 +35,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory)
     public string Title => $"KW {WeekMath.IsoWeek(Monday)}  ·  {Monday:dd.MM.} – {Monday.AddDays(6):dd.MM.yyyy}";
     public string DayName(int i) => De.DateTimeFormat.GetDayName(Monday.AddDays(i).DayOfWeek);
     public string DayDate(int i) => Monday.AddDays(i).ToString("dd.MM.yy");
+    public string DayShort(int i) => $"{DayName(i)[..2]} {Monday.AddDays(i):dd.MM.}";
 
     [RelayCommand]
     public async Task LoadAsync()
@@ -197,8 +198,11 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory)
         var byEmployee = _assignments.ToLookup(a => a.EmployeeId);
         foreach (var row in Rows.Where(r => !r.IsHeader))
         {
-            var hours = byEmployee[row.Employee!.Id].Sum(a => a.ToEntry().NetHours);
-            row.WeekHoursText = hours == 0 ? "" : hours.ToString("0.0", De);
+            var soll = row.Employee!.WeeklyHours;
+            var hours = WeekHours.Calculate(byEmployee[row.Employee.Id].Select(a => a.ToEntry()), soll);
+            row.WeekHoursText = hours == 0 ? "" : hours.ToString("0.00", De);
+            var delta = hours - soll;
+            row.DeltaText = soll <= 0 ? "" : (delta > 0 ? "+" : "") + delta.ToString("0.00", De);
             foreach (var c in row.Cells) c.Violation = null;
         }
 
@@ -219,6 +223,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory)
             var c = CoverageCalculator.For(Monday.AddDays(i), _assignments, _employees);
             Coverage[i].Early = c.Early;
             Coverage[i].Late = c.Late;
+            Coverage[i].Vacation = _assignments.Count(a => a.Date == Monday.AddDays(i) && a.Kind == AssignmentKind.Vacation);
         }
     }
 }
