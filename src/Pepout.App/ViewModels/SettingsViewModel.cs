@@ -11,6 +11,7 @@ public partial class MinStaffEntry(string day) : ObservableObject
 {
     public string Day { get; } = day;
     [ObservableProperty] private int _value;
+    [ObservableProperty] private bool _salesDay;
 }
 
 /// <summary>Regeln der aktuellen Filiale und Verwaltung der Filialen.</summary>
@@ -24,11 +25,18 @@ public partial class SettingsViewModel(BranchContext branch) : ObservableObject,
     [ObservableProperty] private string _lateFrom = "";
     [ObservableProperty] private int _maxVacation;
     [ObservableProperty] private string _weekDiff = "";
+    [ObservableProperty] private string _state = "SN";
+    [ObservableProperty] private string _cashSkill = "";
+    [ObservableProperty] private string _closeSkill = "";
+    [ObservableProperty] private string _accountWarn = "";
+    [ObservableProperty] private string _accountAlert = "";
+    [ObservableProperty] private int _minFreeSundays;
     [ObservableProperty] private string _message = "";
 
     [ObservableProperty] private Branch? _selectedBranch;
     [ObservableProperty] private string _branchName = "";
 
+    public IReadOnlyDictionary<string, string> States { get; } = Pepout.Core.Planning.HolidayCalendar.States;
     public ObservableCollection<MinStaffEntry> MinStaff { get; } = [.. DayNames.Select(d => new MinStaffEntry(d))];
     public ObservableCollection<Branch> Branches { get; } = [];
     public string CurrentBranchName => branch.Current.Name;
@@ -48,7 +56,13 @@ public partial class SettingsViewModel(BranchContext branch) : ObservableObject,
         LateFrom = c.LateFrom.ToString("HH\\:mm");
         MaxVacation = c.MaxVacationParallel;
         WeekDiff = c.WeekDiffWarn.ToString("0.##");
-        for (var i = 0; i < 7; i++) MinStaff[i].Value = c.MinStaff[i];
+        State = c.State;
+        CashSkill = c.CashSkill;
+        CloseSkill = c.CloseSkill;
+        AccountWarn = c.AccountWarn.ToString("0.##");
+        AccountAlert = c.AccountAlert.ToString("0.##");
+        MinFreeSundays = c.MinFreeSundays;
+        for (var i = 0; i < 7; i++) { MinStaff[i].Value = c.MinStaff[i]; MinStaff[i].SalesDay = c.SalesDays[i]; }
         Message = "";
         OnPropertyChanged(nameof(CurrentBranchName));
         LoadBranches();
@@ -77,8 +91,17 @@ public partial class SettingsViewModel(BranchContext branch) : ObservableObject,
             return;
         }
 
+        if (!TryNumber(AccountWarn, out var warn) || !TryNumber(AccountAlert, out var alert) || alert < warn)
+        {
+            Message = "Konto-Schwellen: Warnung und Alarm als Zahlen eingeben, Alarm nicht kleiner als Warnung.";
+            return;
+        }
+
         await branch.SaveConfigAsync(new BranchConfig
         {
+            State = State, CashSkill = CashSkill.Trim(), CloseSkill = CloseSkill.Trim(),
+            AccountWarn = warn, AccountAlert = alert, MinFreeSundays = Math.Max(0, MinFreeSundays),
+            SalesDays = [.. MinStaff.Select(m => m.SalesDay)],
             OpenFrom = of, OpenTo = ot, EarlyBefore = eb, LateFrom = lf,
             MaxVacationParallel = Math.Max(0, MaxVacation),
             MinStaff = [.. MinStaff.Select(m => Math.Max(0, m.Value))],
@@ -86,6 +109,9 @@ public partial class SettingsViewModel(BranchContext branch) : ObservableObject,
         });
         Message = "Gespeichert – gilt sofort für den Wochen-Check.";
     }
+
+    private static bool TryNumber(string s, out double value) =>
+        double.TryParse(s.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value) && value >= 0;
 
     [RelayCommand]
     private async Task AddBranchAsync()

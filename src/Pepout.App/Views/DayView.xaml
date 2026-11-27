@@ -1,0 +1,62 @@
+<UserControl x:Class="Pepout.App.Views.DayView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:views="clr-namespace:Pepout.App.Views">
+  <DockPanel Margin="20,8,20,12">
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <ui:Button DockPanel.Dock="Right" Content="Ausfall als krank eintragen" Icon="{ui:SymbolIcon PersonProhibited24}" Command="{Binding ApplyFailureCommand}"
+                 ToolTip="Trägt die angekreuzten Personen für diesen Tag als krank ein." />
+      <StackPanel Orientation="Horizontal">
+        <ui:Button Icon="{ui:SymbolIcon ChevronLeft24}" Command="{Binding PrevDayCommand}" Margin="0,0,4,0" />
+        <ui:Button Content="Heute" Command="{Binding TodayCommand}" Margin="0,0,4,0" />
+        <ui:Button Icon="{ui:SymbolIcon ChevronRight24}" Command="{Binding NextDayCommand}" Margin="0,0,16,0" />
+        <DatePicker SelectedDate="{Binding Day}" Width="140" Margin="0,0,16,0" />
+        <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+      </StackPanel>
+    </DockPanel>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource CaptionText}" Margin="2,0,0,4"
+               Text="Zeitstrahl des Tages. „Ausfall“ ankreuzen simuliert, was passiert, wenn jemand fehlt: Besetzung und Lücken rechnen sich sofort neu, ohne etwas zu speichern." />
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" Foreground="{StaticResource WarningBrush}" Margin="2,0,0,6" />
+
+    <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Margin="0,10,0,0" MaxHeight="230">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="300" />
+        </Grid.ColumnDefinitions>
+        <DockPanel Grid.Column="0" Margin="0,0,16,0">
+          <TextBlock DockPanel.Dock="Top" Text="Lücken" Style="{StaticResource SectionHeader}" Margin="0,0,0,6" />
+          <TextBlock DockPanel.Dock="Top" Text="Keine Lücken – die Besetzung passt." Foreground="{StaticResource SuccessBrush}"
+                     Visibility="{Binding Gaps.Count, Converter={StaticResource ZeroToVisibility}}" />
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Gaps}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel Margin="0,2">
+                    <ui:Button DockPanel.Dock="Right" Content="Einspringer" Icon="{ui:SymbolIcon PersonSwap24}" Padding="8,3" Click="Replace_Click" Tag="{Binding Gap}" />
+                    <TextBlock Text="{Binding Text}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+        <DockPanel Grid.Column="1">
+          <TextBlock DockPanel.Dock="Top" Text="Abwesend" Style="{StaticResource SectionHeader}" Margin="0,0,0,6" />
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Absent}">
+              <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Margin="0,1" /></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Grid>
+    </Border>
+
+    <Border Style="{StaticResource Card}" Padding="8">
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+        <views:DayTimelineGrid HorizontalAlignment="Left" VerticalAlignment="Top" />
+      </ScrollViewer>
+    </Border>
+  </DockPanel>
+</UserControl>

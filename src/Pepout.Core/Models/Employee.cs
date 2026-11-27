@@ -16,6 +16,10 @@ public class Employee
     /// <summary>Reihenfolge innerhalb der Abteilung im Plan.</summary>
     public int SortOrder { get; set; }
     public double WeeklyHours { get; set; } = 40;
+    /// <summary>Urlaubsanspruch pro Jahr in Tagen.</summary>
+    public int VacationDays { get; set; } = 30;
+    /// <summary>Stundenkonto-Übertrag zum Jahresbeginn.</summary>
+    public double CarryHours { get; set; }
     public bool IsActive { get; set; } = true;
 
     public string FullName => $"{LastName}, {FirstName}";

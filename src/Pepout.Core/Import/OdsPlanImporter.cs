@@ -65,6 +65,14 @@ public static partial class OdsPlanImporter
         return names;
     }
 
+    /// <summary>Rohtexte eines Blatts (Zeilen × Zellen) für die Stammdaten-Importe.</summary>
+    public static IReadOnlyList<IReadOnlyList<string>> ReadTable(Stream ods, string sheet)
+    {
+        using var zip = new ZipArchive(ods, ZipArchiveMode.Read, leaveOpen: true);
+        using var reader = OpenContent(zip);
+        return ReadSheetRows(reader, sheet).Select(r => (IReadOnlyList<string>)r.Select(c => c.Text).ToList()).ToList();
+    }
+
     /// <param name="sheet">Blattname; null = erstes Blatt.</param>
     public static ImportedPlan Read(Stream ods, string? sheet = null)
     {

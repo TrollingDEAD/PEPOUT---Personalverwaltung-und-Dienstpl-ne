@@ -9,6 +9,8 @@
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
         <ui:Button Content="Vorwoche übernehmen" Icon="{ui:SymbolIcon Copy24}" Command="{Binding CopyPreviousWeekCommand}" Margin="0,0,8,0"
                    ToolTip="Kopiert die Vorwoche in alle noch leeren Felder dieser Woche." />
+        <ui:Button x:Name="StandardButton" Content="Standardwoche" Icon="{ui:SymbolIcon CalendarTemplate24}" Click="Standard_Click" Margin="0,0,8,0"
+                   ToolTip="Füllt leere Felder mit Standardwoche A, B oder automatisch (ungerade KW = A)." />
         <ToggleButton IsChecked="{Binding ShowInsights}" Padding="12,5" ToolTip="Wochen-Check und Besetzung neben dem Plan ein-/ausblenden">
           <StackPanel Orientation="Horizontal">
             <ui:SymbolIcon Symbol="ShieldCheckmark24" Margin="0,0,6,0" />
@@ -66,11 +68,26 @@
                     <ItemsControl ItemsSource="{Binding Items}" Margin="20,0,0,0">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                          <ui:Button Appearance="Transparent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,4" BorderThickness="0"
-                                     Command="{Binding DataContext.GoToCommand, RelativeSource={RelativeSource AncestorType=views:PlanView}}"
-                                     CommandParameter="{Binding}">
-                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="12" />
-                          </ui:Button>
+                          <DockPanel>
+                            <ui:Button DockPanel.Dock="Right" Appearance="Transparent" Padding="6,4" BorderThickness="0" VerticalAlignment="Top"
+                                       ToolTip="Wer kann einspringen?" Click="Replace_Click" Tag="{Binding Gap}" DataContext="{Binding}">
+                              <ui:SymbolIcon Symbol="PersonSwap24" FontSize="16" />
+                              <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                  <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Gap}" Value="{x:Null}">
+                                      <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                  </Style.Triggers>
+                                </Style>
+                              </ui:Button.Style>
+                            </ui:Button>
+                            <ui:Button Appearance="Transparent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,4" BorderThickness="0"
+                                       Command="{Binding DataContext.GoToCommand, RelativeSource={RelativeSource AncestorType=views:PlanView}}"
+                                       CommandParameter="{Binding}">
+                              <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="12" />
+                            </ui:Button>
+                          </DockPanel>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>

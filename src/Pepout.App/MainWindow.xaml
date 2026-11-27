@@ -1,4 +1,4 @@
-﻿<ui:FluentWindow x:Class="Pepout.App.MainWindow"
+<ui:FluentWindow x:Class="Pepout.App.MainWindow"
                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
@@ -21,6 +21,13 @@
     <DataTemplate DataType="{x:Type vm:DashboardViewModel}"><views:DashboardView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:PlanViewModel}"><views:PlanView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:PostingViewModel}"><views:PostingView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:DayViewModel}"><views:DayView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:StandardWeeksViewModel}"><views:StandardWeeksView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:WishesViewModel}"><views:WishesView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SkillsViewModel}"><views:SkillsView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:VacationViewModel}"><views:VacationView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SickViewModel}"><views:SickView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:EvaluationViewModel}"><views:EvaluationView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:EmployeesViewModel}"><views:EmployeesView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><views:SettingsView /></DataTemplate>
   </Window.Resources>

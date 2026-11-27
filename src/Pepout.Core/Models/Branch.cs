@@ -32,11 +32,29 @@ public class BranchConfig
     /// <summary>Wie viele dürfen gleichzeitig im Urlaub sein (Warnung bei mehr).</summary>
     public int MaxVacationParallel { get; set; } = 2;
 
+    /// <summary>Reguläre Verkaufstage Montag bis Sonntag (Urlaubstage zählen nur an Verkaufstagen).</summary>
+    public bool[] SalesDays { get; set; } = [true, true, true, true, true, true, false];
+
     /// <summary>Mindestbesetzung (Verkauf) je Halbstunde, Montag bis Sonntag. 0 = Ruhetag.</summary>
     public int[] MinStaff { get; set; } = [4, 4, 4, 4, 4, 4, 0];
 
     /// <summary>Wochenabweichung vom Soll (Std), ab der gewarnt wird.</summary>
     public double WeekDiffWarn { get; set; } = 2;
+
+    /// <summary>Bundesland-Kürzel für die Feiertage (z. B. SN, BY, NW).</summary>
+    public string State { get; set; } = "SN";
+
+    /// <summary>Name der Fähigkeit, die an der Kasse gebraucht wird (leer = keine Kassenprüfung).</summary>
+    public string CashSkill { get; set; } = "Kasse";
+    /// <summary>Fähigkeit für den Kassenabschluss bei Ladenschluss (leer = keine Prüfung).</summary>
+    public string CloseSkill { get; set; } = "Kassenabschluss";
+
+    /// <summary>Stundenkonto: Warnung und Alarm ab dieser Abweichung (Std).</summary>
+    public double AccountWarn { get; set; } = 10;
+    public double AccountAlert { get; set; } = 20;
+
+    /// <summary>Mindestens so viele Sonntage im Jahr müssen frei sein (ArbZG §11).</summary>
+    public int MinFreeSundays { get; set; } = 15;
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = false };
 
@@ -49,6 +67,7 @@ public class BranchConfig
         {
             var c = JsonSerializer.Deserialize<BranchConfig>(json, Options) ?? new BranchConfig();
             if (c.MinStaff.Length != 7) c.MinStaff = [.. c.MinStaff.Concat(Enumerable.Repeat(0, 7)).Take(7)];
+            if (c.SalesDays.Length != 7) c.SalesDays = [.. c.SalesDays.Concat(Enumerable.Repeat(false, 7)).Take(7)];
             return c;
         }
         catch (JsonException) { return new BranchConfig(); }

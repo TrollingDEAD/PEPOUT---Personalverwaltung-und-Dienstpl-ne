@@ -19,6 +19,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
     private List<Employee> _employeeList = [];
     private Dictionary<int, Employee> _employees = [];
     private List<ShiftAssignment> _assignments = [];
+    private WeekExtras _extras = WeekExtras.Empty;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Title))]
     private DateOnly _monday = WeekMath.MondayOf(DateOnly.FromDateTime(DateTime.Today));
@@ -58,6 +59,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
             _employeeList = [.. data.Employees];
             _employees = _employeeList.ToDictionary(e => e.Id);
             _assignments = [.. data.Assignments];
+            _extras = data.Extras;
 
             Rows.Clear();
             string? section = null;
@@ -99,6 +101,51 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
     private void GoTo(CheckItem? item)
     {
         if (item is not null) FocusRequested?.Invoke(item.EmployeeId, item.Date);
+    }
+
+    /// <summary>Einsatz-Assistent: wer kann diese Lücke füllen?</summary>
+    public IReadOnlyList<Candidate> FindReplacements(Gap gap, int? excludeEmployeeId = null) =>
+        ReplacementFinder.Find(gap, new WeekContext(Monday, Config, _employeeList, _assignments, _extras), excludeEmployeeId);
+
+    /// <summary>Trägt den vorgeschlagenen Dienst für eine Person ein.</summary>
+    public async Task AssignAsync(Candidate candidate, DateOnly date)
+    {
+        var row = Rows.FirstOrDefault(r => r.Employee?.Id == candidate.Employee.Id);
+        var cell = row?.Cells.FirstOrDefault(c => c.Date == date);
+        if (cell is null) return;
+        cell.SetEntry(candidate.Proposed);
+        await CommitAsync(cell, candidate.Proposed);
+        Message = $"{candidate.Employee.DisplayName} am {date:dd.MM.} eingeplant: {ShiftParser.Format(candidate.Proposed)}";
+    }
+
+    /// <summary>Füllt leere Felder dieser Woche mit der Standardwoche (A, B oder automatisch nach Kalenderwoche).</summary>
+    public async Task ApplyStandardWeekAsync(string? variant)
+    {
+        variant ??= WeekMath.IsoWeek(Monday) % 2 == 1 ? "A" : "B";
+        int added = 0;
+        await _gate.WaitAsync();
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync();
+            var ids = _employeeList.Select(e => e.Id).ToList();
+            var entries = await db.StandardWeek.AsNoTracking().Where(s => s.Variant == variant && ids.Contains(s.EmployeeId)).ToListAsync();
+            var taken = _assignments.Select(a => (a.EmployeeId, a.Date)).ToHashSet();
+            foreach (var s in entries.Where(s => s.Kind != AssignmentKind.Unplanned))
+            {
+                var date = Monday.AddDays(s.Day);
+                if (!taken.Add((s.EmployeeId, date))) continue;
+                var a = new ShiftAssignment { EmployeeId = s.EmployeeId, Date = date };
+                a.Apply(s.ToEntry());
+                db.Assignments.Add(a);
+                added++;
+            }
+            await db.SaveChangesAsync();
+        }
+        finally { _gate.Release(); }
+        Message = added == 0
+            ? $"Standardwoche {variant}: nichts einzutragen (leer oder alles schon geplant)"
+            : $"Standardwoche {variant}: {added} Einträge übernommen";
+        await LoadAsync();
     }
 
     /// <summary>Übernimmt die Vorwoche in alle noch leeren Felder dieser Woche.</summary>
@@ -218,7 +265,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
         }
 
         // Wochen-Check
-        var results = WeekChecker.Run(new WeekContext(Monday, cfg, _employeeList, _assignments));
+        var results = WeekChecker.Run(new WeekContext(Monday, cfg, _employeeList, _assignments, _extras));
         if (Checks.Count != results.Count || !Checks.Select(c => c.Key).SequenceEqual(results.Select(r => r.Key)))
         {
             Checks.Clear();

@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,6 +38,13 @@ public partial class App : Application
                 s.AddSingleton<DashboardViewModel>();
                 s.AddSingleton<PlanViewModel>();
                 s.AddSingleton<PostingViewModel>();
+                s.AddSingleton<DayViewModel>();
+                s.AddSingleton<StandardWeeksViewModel>();
+                s.AddSingleton<WishesViewModel>();
+                s.AddSingleton<SkillsViewModel>();
+                s.AddSingleton<VacationViewModel>();
+                s.AddSingleton<SickViewModel>();
+                s.AddSingleton<EvaluationViewModel>();
                 s.AddSingleton<EmployeesViewModel>();
                 s.AddSingleton<SettingsViewModel>();
                 s.AddSingleton<ShellViewModel>();

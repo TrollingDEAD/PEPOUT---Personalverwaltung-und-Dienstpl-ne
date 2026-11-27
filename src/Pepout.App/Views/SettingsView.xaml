@@ -44,7 +44,8 @@
                 <DataTemplate>
                   <StackPanel Orientation="Horizontal" Margin="0,2">
                     <TextBlock Text="{Binding Day}" Width="104" VerticalAlignment="Center" />
-                    <ui:TextBox Text="{Binding Value, UpdateSourceTrigger=LostFocus}" Width="70" />
+                    <ui:TextBox Text="{Binding Value, UpdateSourceTrigger=LostFocus}" Width="70" Margin="0,0,12,0" />
+                    <CheckBox Content="Verkaufstag" IsChecked="{Binding SalesDay}" ToolTip="Urlaubstage zählen nur an Verkaufstagen (ohne Feiertage)." />
                   </StackPanel>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -59,6 +60,37 @@
             <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
               <TextBlock Text="Warnung ab Abweichung vom Soll (Std)" VerticalAlignment="Center" Margin="0,0,10,0" />
               <ui:TextBox Text="{Binding WeekDiff, UpdateSourceTrigger=LostFocus}" Width="70" />
+            </StackPanel>
+
+            <TextBlock Text="Feiertage" FontWeight="SemiBold" Margin="0,0,0,6" />
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+              <TextBlock Text="Bundesland" VerticalAlignment="Center" Margin="0,0,10,0" />
+              <ComboBox ItemsSource="{Binding States}" DisplayMemberPath="Value" SelectedValuePath="Key" SelectedValue="{Binding State}" Width="230" />
+            </StackPanel>
+
+            <TextBlock Text="Kasse und Abschluss" FontWeight="SemiBold" Margin="0,0,0,6" />
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+              <TextBlock Text="Fähigkeit für die Kasse" VerticalAlignment="Center" Margin="0,0,10,0" Width="190" />
+              <ui:TextBox Text="{Binding CashSkill, UpdateSourceTrigger=LostFocus}" Width="180" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+              <TextBlock Text="Fähigkeit für den Abschluss" VerticalAlignment="Center" Margin="0,0,10,0" Width="190" />
+              <ui:TextBox Text="{Binding CloseSkill, UpdateSourceTrigger=LostFocus}" Width="180" />
+            </StackPanel>
+            <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,14" Text="Namen wie unter Fähigkeiten. Leer = keine Prüfung." />
+
+            <TextBlock Text="Stundenkonto und Sonntage" FontWeight="SemiBold" Margin="0,0,0,6" />
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+              <TextBlock Text="Konto-Warnung ab (Std)" VerticalAlignment="Center" Margin="0,0,10,0" Width="190" />
+              <ui:TextBox Text="{Binding AccountWarn, UpdateSourceTrigger=LostFocus}" Width="70" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+              <TextBlock Text="Konto-Alarm ab (Std)" VerticalAlignment="Center" Margin="0,0,10,0" Width="190" />
+              <ui:TextBox Text="{Binding AccountAlert, UpdateSourceTrigger=LostFocus}" Width="70" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
+              <TextBlock Text="Freie Sonntage im Jahr mindestens" VerticalAlignment="Center" Margin="0,0,10,0" Width="190" TextWrapping="Wrap" />
+              <ui:TextBox Text="{Binding MinFreeSundays, UpdateSourceTrigger=LostFocus}" Width="70" />
             </StackPanel>
 
             <ui:Button Content="Speichern" Icon="{ui:SymbolIcon Save24}" Appearance="Primary" Command="{Binding SaveCommand}" HorizontalAlignment="Left" />

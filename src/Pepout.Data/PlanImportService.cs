@@ -10,6 +10,71 @@ public record ImportResult(int NewEmployees, int UpdatedEmployees, int Entries, 
 /// <summary>Schreibt einen eingelesenen Wochenplan in die lokale Datenbank der aktuellen Filiale.</summary>
 public class PlanImportService(IDbContextFactory<PepoutDbContext> dbFactory, BranchContext branch)
 {
+    /// <summary>Übernimmt Fähigkeiten und Stammdaten (Soll, Urlaubsanspruch, Übertrag) für Personen, die es in der Filiale schon gibt.</summary>
+    public async Task<(int Skills, int Marks, int Staff)> ImportMasterAsync(SkillImport? skillImport, StaffMasterImport? staffImport)
+    {
+        var branchId = branch.Id;
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var employees = await db.Employees.Where(e => e.BranchId == branchId).ToListAsync();
+
+        Employee? Find(string raw)
+        {
+            var p = OdsPlanImporter.ParseName(raw);
+            return employees.FirstOrDefault(e =>
+                e.LastName.Equals(p.LastName, StringComparison.OrdinalIgnoreCase) &&
+                e.FirstName.Equals(p.FirstName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        int skillsDone = 0, marksDone = 0, staffDone = 0;
+
+        if (skillImport is not null)
+        {
+            var skills = await db.Skills.Where(s => s.BranchId == branchId).ToListAsync();
+            foreach (var col in skillImport.Skills)
+            {
+                var s = skills.FirstOrDefault(x => x.Name.Equals(col.Name, StringComparison.OrdinalIgnoreCase));
+                if (s is null)
+                {
+                    s = new Skill { BranchId = branchId, Name = col.Name, SortOrder = skills.Count == 0 ? 1 : skills.Max(x => x.SortOrder) + 1 };
+                    db.Skills.Add(s);
+                    skills.Add(s);
+                }
+                s.MinPresent = col.MinPresent;
+                skillsDone++;
+            }
+            await db.SaveChangesAsync();
+
+            var byName = skills.ToDictionary(s => s.Name, StringComparer.OrdinalIgnoreCase);
+            foreach (var (raw, names) in skillImport.Marks)
+            {
+                var emp = Find(raw);
+                if (emp is null) continue;
+                var wanted = names.Where(byName.ContainsKey).Select(n => byName[n].Id).ToHashSet();
+                var existing = await db.EmployeeSkills.Where(l => l.EmployeeId == emp.Id).ToListAsync();
+                db.EmployeeSkills.RemoveRange(existing.Where(l => !wanted.Contains(l.SkillId)));
+                foreach (var id in wanted.Where(id => existing.All(l => l.SkillId != id)))
+                    db.EmployeeSkills.Add(new EmployeeSkill { EmployeeId = emp.Id, SkillId = id });
+                marksDone += wanted.Count;
+            }
+        }
+
+        if (staffImport is not null)
+        {
+            foreach (var row in staffImport.Rows)
+            {
+                var emp = Find(row.Name);
+                if (emp is null) continue;
+                if (row.WeeklyHours is { } soll) emp.WeeklyHours = soll;
+                emp.CarryHours = row.Carry;
+                if (row.VacationDays is { } v) emp.VacationDays = v;
+                staffDone++;
+            }
+        }
+
+        await db.SaveChangesAsync();
+        return (skillsDone, marksDone, staffDone);
+    }
+
     public async Task<ImportResult> ImportAsync(ImportedPlan plan)
     {
         var branchId = branch.Id;

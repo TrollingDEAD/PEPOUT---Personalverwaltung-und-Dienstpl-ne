@@ -1,0 +1,110 @@
+<UserControl x:Class="Pepout.App.Views.EvaluationView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:vm="clr-namespace:Pepout.App.ViewModels">
+  <DockPanel Margin="20,8,20,12">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <TextBlock Text="Auswertung" FontSize="26" FontWeight="SemiBold" />
+      <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,0"
+                 Text="Stundenkonto, Abbauplan, Fairness und Personalbedarf – berechnet aus den Plänen, aktualisiert bei jedem Öffnen." />
+    </StackPanel>
+
+    <TabControl>
+      <TabItem Header="Stundenkonto">
+        <DockPanel Margin="4,12,4,4">
+          <TextBlock DockPanel.Dock="Top" Text="{Binding AccountNote}" Style="{StaticResource CaptionText}" Margin="0,0,0,8" />
+          <Border Style="{StaticResource Card}" Padding="4">
+            <DataGrid ItemsSource="{Binding Accounts}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Background="Transparent">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Person" Binding="{Binding Name}" Width="200" />
+                <DataGridTextColumn Header="Abteilung" Binding="{Binding Department}" Width="140" />
+                <DataGridTextColumn Header="Soll/Woche" Binding="{Binding Soll}" />
+                <DataGridTextColumn Header="Übertrag" Binding="{Binding Carry}" />
+                <DataGridTextColumn Header="Ist" Binding="{Binding Ist}" />
+                <DataGridTextColumn Header="Soll gesamt" Binding="{Binding SollTotal}" />
+                <DataGridTextColumn Header="Konto" Binding="{Binding Balance}" FontWeight="SemiBold" />
+                <DataGridTextColumn Header="Wochen" Binding="{Binding Weeks}" />
+                <DataGridTextColumn Header="Letzte Wochen (± Std)" Binding="{Binding Recent}" Width="*" />
+                <DataGridTemplateColumn Header="Stand">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="10" Height="10" Fill="{Binding Indicator}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Level}" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+              </DataGrid.Columns>
+            </DataGrid>
+          </Border>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="Abbauplan">
+        <DockPanel Margin="4,12,4,4">
+          <TextBlock DockPanel.Dock="Top" Style="{StaticResource CaptionText}" Margin="0,0,0,8"
+                     Text="Empfehlung, wie auffällige Konten bis Jahresende ausgeglichen werden – weniger oder mehr Stunden pro Woche bzw. freie oder nachzuarbeitende Tage." />
+          <TextBlock DockPanel.Dock="Top" Text="Keine auffälligen Konten." Foreground="{StaticResource SuccessBrush}"
+                     Visibility="{Binding Advice.Count, Converter={StaticResource ZeroToVisibility}}" />
+          <Border Style="{StaticResource Card}" Padding="4">
+            <DataGrid ItemsSource="{Binding Advice}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Background="Transparent">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Person" Binding="{Binding Name}" Width="200" />
+                <DataGridTextColumn Header="Konto (Std)" Binding="{Binding Balance}" />
+                <DataGridTextColumn Header="Empfehlung" Width="*">
+                  <DataGridTextColumn.Binding><Binding Path="Text" /></DataGridTextColumn.Binding>
+                  <DataGridTextColumn.ElementStyle>
+                    <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /></Style>
+                  </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+              </DataGrid.Columns>
+            </DataGrid>
+          </Border>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="Fairness">
+        <DockPanel Margin="4,12,4,4">
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+            <TextBlock Text="Zeitraum" VerticalAlignment="Center" Margin="0,0,10,0" />
+            <ComboBox ItemsSource="{x:Static vm:EvaluationViewModel.Periods}" SelectedItem="{Binding Period}" Width="180" Margin="0,0,16,0" />
+            <TextBlock Style="{StaticResource CaptionText}" VerticalAlignment="Center"
+                       Text="Verteilung von Früh-, Spät-, Samstags- und Sonntagsdiensten im Verkauf. Hinweis, wenn jemand deutlich über dem Durchschnitt liegt." />
+          </StackPanel>
+          <Border Style="{StaticResource Card}" Padding="4">
+            <DataGrid ItemsSource="{Binding FairnessRows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Background="Transparent">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Person" Binding="{Binding Name}" Width="200" />
+                <DataGridTextColumn Header="Früh" Binding="{Binding Early}" />
+                <DataGridTextColumn Header="Spät" Binding="{Binding Late}" />
+                <DataGridTextColumn Header="Samstage" Binding="{Binding Saturdays}" />
+                <DataGridTextColumn Header="Sonntage" Binding="{Binding Sundays}" />
+                <DataGridTextColumn Header="Sonntage im Jahr" Binding="{Binding FreeSundays}" Width="170" />
+                <DataGridTextColumn Header="Hinweis" Binding="{Binding Hint}" Width="*" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </Border>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="Personalbedarf">
+        <DockPanel Margin="4,12,4,4">
+          <TextBlock DockPanel.Dock="Top" Text="{Binding DemandTitle, StringFormat='Woche: {0} (im Wochenplan wählen)'}" Style="{StaticResource SectionHeader}" Margin="0,0,0,4" />
+          <TextBlock DockPanel.Dock="Top" Text="{Binding DemandSummary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+          <Border Style="{StaticResource Card}" Padding="4">
+            <DataGrid ItemsSource="{Binding DemandRows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Background="Transparent">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Tag" Binding="{Binding Day}" Width="180" />
+                <DataGridTextColumn Header="Benötigt (Personenstunden)" Binding="{Binding Required}" Width="220" />
+                <DataGridTextColumn Header="Geplant" Binding="{Binding Planned}" Width="140" />
+                <DataGridTextColumn Header="Differenz" Binding="{Binding Difference}" Width="*" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </Border>
+        </DockPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</UserControl>

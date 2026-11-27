@@ -50,7 +50,7 @@ public partial class DashboardViewModel(
         OnDutyCount = OnDuty.Count;
         OnVacationToday = todays.Count(a => a.Kind == AssignmentKind.Vacation);
 
-        var results = WeekChecker.Run(new WeekContext(monday, branch.Config, data.Employees, data.Assignments));
+        var results = WeekChecker.Run(new WeekContext(monday, branch.Config, data.Employees, data.Assignments, data.Extras));
         Issues.Clear();
         foreach (var r in results.Where(r => r.Severity != CheckSeverity.Ok)) Issues.Add($"{r.Title}: {r.Count}");
         IssueCount = results.Where(r => r.Severity != CheckSeverity.Ok).Sum(r => r.Count);

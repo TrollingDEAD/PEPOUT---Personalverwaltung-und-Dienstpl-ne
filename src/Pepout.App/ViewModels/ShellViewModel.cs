@@ -33,7 +33,8 @@ public partial class ShellViewModel : ObservableObject
     private bool _syncing;
 
     public ShellViewModel(BranchContext branch, UiSettings ui, UpdateService updates, ImportWorkflow import,
-        DashboardViewModel dashboard, PlanViewModel plan, PostingViewModel posting,
+        DashboardViewModel dashboard, PlanViewModel plan, DayViewModel day, StandardWeeksViewModel standard, WishesViewModel wishes,
+        SkillsViewModel skills, VacationViewModel vacation, SickViewModel sick, EvaluationViewModel evaluation, PostingViewModel posting,
         EmployeesViewModel employees, SettingsViewModel settings)
     {
         _branch = branch;
@@ -45,6 +46,13 @@ public partial class ShellViewModel : ObservableObject
         [
             new("dashboard", "START", "Cockpit", SymbolRegular.Home24, dashboard),
             new("plan", "PLANEN", "Wochenplan", SymbolRegular.CalendarLtr24, plan),
+            new("day", "PLANEN", "Tagesansicht", SymbolRegular.CalendarClock24, day),
+            new("standard", "PLANEN", "Standardwochen", SymbolRegular.CalendarTemplate24, standard),
+            new("wishes", "PLANEN", "Wünsche", SymbolRegular.HeartPulse24, wishes),
+            new("skills", "PRÜFEN", "Fähigkeiten", SymbolRegular.Certificate24, skills),
+            new("vacation", "ABWESENHEIT", "Urlaub", SymbolRegular.WeatherSunny24, vacation),
+            new("sick", "ABWESENHEIT", "Krankenstand", SymbolRegular.Stethoscope24, sick),
+            new("evaluation", "AUSWERTEN", "Auswertung", SymbolRegular.DataBarVertical24, evaluation),
             new("posting", "AUSHÄNGEN", "Aushang", SymbolRegular.Print24, posting),
             new("employees", "VERWALTEN", "Mitarbeiter", SymbolRegular.People24, employees),
             new("settings", "VERWALTEN", "Einstellungen", SymbolRegular.Settings24, settings),

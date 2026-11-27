@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using Pepout.App.ViewModels;
+using Pepout.Core.Planning;
 
 namespace Pepout.App.Views;
 
@@ -31,4 +32,24 @@ public partial class PlanView : UserControl
     }
 
     private void OnFocusRequested(int? employeeId, DateOnly? date) => PlanGrid.FocusEmployeeDay(employeeId, date);
+
+    private void Replace_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PlanViewModel vm || (sender as FrameworkElement)?.Tag is not Gap gap) return;
+        new ReplacementWindow(gap, vm.FindReplacements(gap), c => vm.AssignAsync(c, gap.Date))
+            { Owner = Window.GetWindow(this) }.ShowDialog();
+    }
+
+    private void Standard_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PlanViewModel vm) return;
+        var menu = new ContextMenu { PlacementTarget = StandardButton };
+        foreach (var (label, variant) in new (string, string?)[] { ("Standardwoche A", "A"), ("Standardwoche B", "B"), ("Automatisch nach Kalenderwoche", null) })
+        {
+            var item = new MenuItem { Header = label };
+            item.Click += async (_, _) => await vm.ApplyStandardWeekAsync(variant);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
 }

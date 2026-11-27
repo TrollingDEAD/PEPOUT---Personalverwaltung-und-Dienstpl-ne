@@ -60,6 +60,10 @@ public static class DbInitializer
             new Department { BranchId = branch.Id, Name = "Lager", SortOrder = 3, CountsAsSales = false },
             new Department { BranchId = branch.Id, Name = "Büro", SortOrder = 4, CountsAsSales = false });
 
+        db.Skills.AddRange(
+            new Skill { BranchId = branch.Id, Name = c.CashSkill, MinPresent = 1, SortOrder = 1 },
+            new Skill { BranchId = branch.Id, Name = c.CloseSkill, MinPresent = 1, SortOrder = 2 });
+
         var shift = TimeSpan.FromHours(8.5);
         db.ShiftTypes.AddRange(
             new ShiftType { BranchId = branch.Id, Name = "Früh", Code = "1", Start = c.OpenFrom, End = c.OpenFrom.Add(shift), BreakMinutes = 30 },

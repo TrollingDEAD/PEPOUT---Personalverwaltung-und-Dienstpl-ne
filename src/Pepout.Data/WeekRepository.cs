@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Pepout.Core.Models;
+using Pepout.Core.Planning;
 
 namespace Pepout.Data;
 
@@ -7,7 +8,8 @@ public record WeekData(
     IReadOnlyList<Employee> Employees,
     IReadOnlyList<ShiftAssignment> Assignments,
     IReadOnlyDictionary<int, string> Notes,
-    IReadOnlyList<ShiftType> Templates);
+    IReadOnlyList<ShiftType> Templates,
+    WeekExtras Extras);
 
 /// <summary>Lädt alles, was für die Anzeige und Prüfung einer Woche einer Filiale nötig ist.</summary>
 public class WeekRepository(IDbContextFactory<PepoutDbContext> dbFactory)
@@ -31,6 +33,30 @@ public class WeekRepository(IDbContextFactory<PepoutDbContext> dbFactory)
             .ToDictionaryAsync(n => n.EmployeeId, n => n.Text);
         var templates = await db.ShiftTypes.AsNoTracking().Where(t => t.BranchId == branchId).ToListAsync();
 
-        return new WeekData(employees, assignments, notes, templates);
+        var skills = await db.Skills.AsNoTracking().Where(s => s.BranchId == branchId).OrderBy(s => s.SortOrder).ToListAsync();
+        var links = await db.EmployeeSkills.AsNoTracking().Where(l => ids.Contains(l.EmployeeId)).ToListAsync();
+        var byEmployee = links.GroupBy(l => l.EmployeeId)
+            .ToDictionary(g => g.Key, g => (IReadOnlySet<int>)g.Select(l => l.SkillId).ToHashSet());
+        var wishDays = await db.WishDays.AsNoTracking().Where(w => ids.Contains(w.EmployeeId)).ToListAsync();
+        var wishDates = await db.WishDates.AsNoTracking().Where(w => ids.Contains(w.EmployeeId) && w.To >= monday && w.From <= end).ToListAsync();
+
+        return new WeekData(employees, assignments, notes, templates, new WeekExtras(skills, byEmployee, wishDays, wishDates));
+    }
+
+    /// <summary>Alle Einträge eines Zeitraums für die Personen einer Filiale (für Auswertungen).</summary>
+    public async Task<IReadOnlyList<ShiftAssignment>> LoadRangeAsync(int branchId, DateOnly from, DateOnly to)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        return await db.Assignments.AsNoTracking()
+            .Where(a => a.Employee!.BranchId == branchId && a.Date >= from && a.Date <= to).ToListAsync();
+    }
+
+    public async Task<IReadOnlyList<Employee>> LoadEmployeesAsync(int branchId, bool onlyActive = true)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var list = await db.Employees.AsNoTracking().Include(e => e.Department)
+            .Where(e => e.BranchId == branchId && (!onlyActive || e.IsActive)).ToListAsync();
+        return [.. list.OrderBy(e => e.Department?.SortOrder ?? int.MaxValue).ThenBy(e => e.SortOrder)
+            .ThenBy(e => e.LastName, StringComparer.CurrentCulture)];
     }
 }

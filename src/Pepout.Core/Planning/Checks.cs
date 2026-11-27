@@ -55,24 +55,28 @@ public static class SlotCoverage
         return list;
     }
 
-    /// <returns>counts[Tag 0..6][Slot]: anwesende Verkaufskräfte.</returns>
-    public static int[][] Count(DateOnly monday, IEnumerable<ShiftAssignment> assignments,
-        IReadOnlyDictionary<int, Employee> employees, BranchConfig c)
+    public static bool Covers(ShiftAssignment a, TimeOnly slot)
     {
+        var start = a.Start!.Value.ToTimeSpan();
+        var end = a.End!.Value > a.Start!.Value ? a.End.Value.ToTimeSpan() : TimeSpan.FromHours(24);
+        var s = slot.ToTimeSpan();
+        return start < s + TimeSpan.FromMinutes(30) && end > s;
+    }
+
+    /// <summary>Anwesende je Tag und Halbstunde, gefiltert durch <paramref name="counts"/> (Standard: Verkaufskräfte).</summary>
+    public static int[][] Count(DateOnly monday, IEnumerable<ShiftAssignment> assignments,
+        IReadOnlyDictionary<int, Employee> employees, BranchConfig c, Func<Employee, bool>? counts = null)
+    {
+        counts ??= e => e.Department is { CountsAsSales: true };
         var slots = Slots(c);
         var result = Enumerable.Range(0, 7).Select(_ => new int[slots.Count]).ToArray();
         foreach (var a in assignments.Where(a => a.IsWork))
         {
-            if (!employees.TryGetValue(a.EmployeeId, out var e) || e.Department is not { CountsAsSales: true }) continue;
+            if (!employees.TryGetValue(a.EmployeeId, out var e) || !counts(e)) continue;
             var d = a.Date.DayNumber - monday.DayNumber;
             if (d is < 0 or > 6) continue;
-            var start = a.Start!.Value.ToTimeSpan();
-            var end = a.End!.Value > a.Start!.Value ? a.End.Value.ToTimeSpan() : TimeSpan.FromHours(24);
             for (var i = 0; i < slots.Count; i++)
-            {
-                var s = slots[i].ToTimeSpan();
-                if (start < s + TimeSpan.FromMinutes(30) && end > s) result[d][i]++;
-            }
+                if (Covers(a, slots[i])) result[d][i]++;
         }
         return result;
     }
@@ -80,9 +84,13 @@ public static class SlotCoverage
 
 public enum CheckSeverity { Ok, Warning, Error }
 
+/// <summary>Eine Lücke im Plan, für die jemand gesucht werden kann.</summary>
+public record Gap(DateOnly Date, TimeOnly From, TimeOnly To, string? Skill = null);
+
 /// <param name="EmployeeId">Betroffene Person (falls zutreffend).</param>
 /// <param name="Date">Betroffener Tag (falls zutreffend).</param>
-public record CheckItem(int? EmployeeId, DateOnly? Date, string Text);
+/// <param name="Gap">Falls vorhanden: Lücke, für die "Wer kann einspringen?" angeboten wird.</param>
+public record CheckItem(int? EmployeeId, DateOnly? Date, string Text, Gap? Gap = null);
 
 /// <param name="Total">Anzahl für die Anzeige, falls sie von der Listenlänge abweicht (z. B. Halbstunden statt Bereiche).</param>
 public record CheckResult(string Key, string Title, CheckSeverity Severity, IReadOnlyList<CheckItem> Items, int? Total = null)
@@ -90,7 +98,24 @@ public record CheckResult(string Key, string Title, CheckSeverity Severity, IRea
     public int Count => Total ?? Items.Count;
 }
 
-public record WeekContext(DateOnly Monday, BranchConfig Config, IReadOnlyList<Employee> Employees, IReadOnlyList<ShiftAssignment> Assignments);
+/// <summary>Zusätzliche Stammdaten für die Prüfung: Fähigkeiten und Wünsche.</summary>
+public record WeekExtras(
+    IReadOnlyList<Skill> Skills,
+    IReadOnlyDictionary<int, IReadOnlySet<int>> SkillsByEmployee,
+    IReadOnlyList<WishDay> WishDays,
+    IReadOnlyList<WishDate> WishDates)
+{
+    public static readonly WeekExtras Empty = new([], new Dictionary<int, IReadOnlySet<int>>(), [], []);
+
+    public bool Has(int employeeId, int skillId) =>
+        SkillsByEmployee.TryGetValue(employeeId, out var set) && set.Contains(skillId);
+}
+
+public record WeekContext(DateOnly Monday, BranchConfig Config, IReadOnlyList<Employee> Employees,
+    IReadOnlyList<ShiftAssignment> Assignments, WeekExtras? Extras = null)
+{
+    public WeekExtras X => Extras ?? WeekExtras.Empty;
+}
 
 /// <summary>Wochen-Check: prüft einen Plan gegen die Regeln der Filiale.</summary>
 public static class WeekChecker
@@ -100,16 +125,19 @@ public static class WeekChecker
     public static IReadOnlyList<CheckResult> Run(WeekContext ctx)
     {
         var emp = ctx.Employees.ToDictionary(e => e.Id);
-        var results = new List<CheckResult>
-        {
+        return
+        [
             Staffing(ctx, emp),
+            Cash(ctx),
+            Closing(ctx),
+            Skills(ctx),
             Breaks(ctx, emp),
             WorkTimeLaw(ctx, emp),
             VacationLimit(ctx),
             TargetDeviation(ctx),
             NoEntry(ctx),
-        };
-        return results;
+            Wishes(ctx, emp),
+        ];
     }
 
     private static CheckResult Make(string key, string title, CheckSeverity bad, List<CheckItem> items) =>
@@ -117,30 +145,98 @@ public static class WeekChecker
 
     private static string Hm(TimeOnly t) => t.ToString("HH\\:mm");
 
+    /// <summary>Fasst aufeinanderfolgende Halbstunden mit Mangel zu Bereichen zusammen.</summary>
+    private static (List<CheckItem> Items, int Slots) Ranges(WeekContext ctx, Func<int, int, bool> lacking,
+        Func<int, int, int, string> text, string? skill = null)
+    {
+        var slots = SlotCoverage.Slots(ctx.Config);
+        var items = new List<CheckItem>();
+        var total = 0;
+        for (var d = 0; d < 7; d++)
+        {
+            if (ctx.Config.MinStaff[d] <= 0) continue;
+            for (var i = 0; i < slots.Count; i++)
+            {
+                if (!lacking(d, i)) continue;
+                var from = i;
+                total++;
+                while (i + 1 < slots.Count && lacking(d, i + 1)) { i++; total++; }
+                var date = ctx.Monday.AddDays(d);
+                items.Add(new CheckItem(null, date, text(d, from, i), new Gap(date, slots[from], slots[i].AddMinutes(30), skill)));
+            }
+        }
+        return (items, total);
+    }
+
     private static CheckResult Staffing(WeekContext ctx, Dictionary<int, Employee> emp)
     {
         var slots = SlotCoverage.Slots(ctx.Config);
         var counts = SlotCoverage.Count(ctx.Monday, ctx.Assignments, emp, ctx.Config);
+        var (items, total) = Ranges(ctx,
+            (d, i) => counts[d][i] < ctx.Config.MinStaff[d],
+            (d, from, to) =>
+            {
+                var worst = Enumerable.Range(from, to - from + 1).Min(i => counts[d][i]);
+                return $"{Days[d]} {Hm(slots[from])}–{Hm(slots[to].AddMinutes(30))}: nur {worst} von {ctx.Config.MinStaff[d]}";
+            });
+        return new CheckResult("staffing", "Besetzung unter Minimum (Halbstd.)",
+            total == 0 ? CheckSeverity.Ok : CheckSeverity.Error, items, total);
+    }
+
+    private static Skill? FindSkill(WeekContext ctx, string name) =>
+        string.IsNullOrWhiteSpace(name) ? null : ctx.X.Skills.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    private static CheckResult Cash(WeekContext ctx)
+    {
+        var skill = FindSkill(ctx, ctx.Config.CashSkill);
+        if (skill is null) return new CheckResult("cash", "Kasse unbesetzt (Halbstd.)", CheckSeverity.Ok, []);
+
+        var slots = SlotCoverage.Slots(ctx.Config);
+        var work = ctx.Assignments.Where(a => a.IsWork && ctx.X.Has(a.EmployeeId, skill.Id)).ToList();
+        bool Lacks(int d, int i) => !work.Any(a => a.Date == ctx.Monday.AddDays(d) && SlotCoverage.Covers(a, slots[i]));
+
+        var (items, total) = Ranges(ctx, Lacks,
+            (d, from, to) => $"{Days[d]} {Hm(slots[from])}–{Hm(slots[to].AddMinutes(30))}: niemand mit „{skill.Name}“", skill.Name);
+        return new CheckResult("cash", "Kasse unbesetzt (Halbstd.)", total == 0 ? CheckSeverity.Ok : CheckSeverity.Error, items, total);
+    }
+
+    private static CheckResult Closing(WeekContext ctx)
+    {
+        var skill = FindSkill(ctx, ctx.Config.CloseSkill);
+        if (skill is null) return new CheckResult("close", "Abschluss fehlt (Tage)", CheckSeverity.Ok, []);
+
         var items = new List<CheckItem>();
-        var slotTotal = 0;
         for (var d = 0; d < 7; d++)
         {
-            var min = ctx.Config.MinStaff[d];
-            if (min <= 0) continue;
-            for (var i = 0; i < slots.Count; i++)
+            if (ctx.Config.MinStaff[d] <= 0) continue;
+            var date = ctx.Monday.AddDays(d);
+            var covered = ctx.Assignments.Any(a => a.Date == date && a.IsWork && ctx.X.Has(a.EmployeeId, skill.Id)
+                                                   && a.End!.Value >= ctx.Config.OpenTo && a.End.Value > a.Start!.Value);
+            if (!covered)
+                items.Add(new CheckItem(null, date, $"{Days[d]}: niemand mit „{skill.Name}“ bis Ladenschluss",
+                    new Gap(date, ctx.Config.LateFrom, ctx.Config.OpenTo, skill.Name)));
+        }
+        return Make("close", "Abschluss fehlt (Tage)", CheckSeverity.Warning, items);
+    }
+
+    private static CheckResult Skills(WeekContext ctx)
+    {
+        var items = new List<CheckItem>();
+        var special = new[] { ctx.Config.CashSkill, ctx.Config.CloseSkill };
+        foreach (var skill in ctx.X.Skills.Where(s => s.MinPresent > 0 && !special.Contains(s.Name, StringComparer.OrdinalIgnoreCase)))
+        {
+            for (var d = 0; d < 7; d++)
             {
-                if (counts[d][i] >= min) continue;
-                slotTotal++;
-                var from = i;
-                var worst = counts[d][i];
-                while (i + 1 < slots.Count && counts[d][i + 1] < min) { i++; worst = Math.Min(worst, counts[d][i]); }
-                items.Add(new CheckItem(null, ctx.Monday.AddDays(d),
-                    $"{Days[d]} {Hm(slots[from])}–{Hm(slots[i].AddMinutes(30))}: nur {worst} von {min}"));
+                if (ctx.Config.MinStaff[d] <= 0) continue;
+                var date = ctx.Monday.AddDays(d);
+                var n = ctx.Assignments.Where(a => a.Date == date && a.IsWork && ctx.X.Has(a.EmployeeId, skill.Id))
+                    .Select(a => a.EmployeeId).Distinct().Count();
+                if (n < skill.MinPresent)
+                    items.Add(new CheckItem(null, date, $"{Days[d]}: „{skill.Name}“ nur {n} von {skill.MinPresent}",
+                        new Gap(date, ctx.Config.OpenFrom, ctx.Config.OpenTo, skill.Name)));
             }
         }
-        // Zählung in Halbstunden wie im bisherigen Blatt, die Liste fasst Bereiche zusammen.
-        return new CheckResult("staffing", "Besetzung unter Minimum (Halbstd.)",
-            slotTotal == 0 ? CheckSeverity.Ok : CheckSeverity.Error, items, slotTotal);
+        return Make("skills", "Fähigkeit unter Minimum", CheckSeverity.Warning, items);
     }
 
     private static CheckResult Breaks(WeekContext ctx, Dictionary<int, Employee> emp)
@@ -198,6 +294,21 @@ public static class WeekChecker
         var items = ctx.Employees.Where(e => !withEntries.Contains(e.Id))
             .Select(e => new CheckItem(e.Id, null, $"{e.DisplayName}: keine Einträge in dieser Woche")).ToList();
         return Make("empty", "Ohne Eintrag (Personen)", CheckSeverity.Warning, items);
+    }
+
+    private static CheckResult Wishes(WeekContext ctx, Dictionary<int, Employee> emp)
+    {
+        var items = new List<CheckItem>();
+        var hard = false;
+        foreach (var a in ctx.Assignments.Where(a => a.IsWork))
+        {
+            var v = WishRules.Evaluate(a.EmployeeId, a.Date, a.ToEntry(), ctx.Config, ctx.X.WishDays, ctx.X.WishDates);
+            if (!v.Violated) continue;
+            hard |= v.Hard is not null;
+            items.Add(new CheckItem(a.EmployeeId, a.Date,
+                $"{Name(emp, a.EmployeeId)}, {Days[a.Date.DayNumber - ctx.Monday.DayNumber]}: {v.Message}"));
+        }
+        return Make("wishes", "Wünsche verletzt", hard ? CheckSeverity.Error : CheckSeverity.Warning, items);
     }
 
     private static string Name(Dictionary<int, Employee> emp, int id) => emp.TryGetValue(id, out var e) ? e.DisplayName : "?";

@@ -11,6 +11,13 @@ public class PepoutDbContext(DbContextOptions<PepoutDbContext> options) : DbCont
     public DbSet<ShiftType> ShiftTypes => Set<ShiftType>();
     public DbSet<ShiftAssignment> Assignments => Set<ShiftAssignment>();
     public DbSet<WeekNote> WeekNotes => Set<WeekNote>();
+    public DbSet<Skill> Skills => Set<Skill>();
+    public DbSet<EmployeeSkill> EmployeeSkills => Set<EmployeeSkill>();
+    public DbSet<VacationRequest> VacationRequests => Set<VacationRequest>();
+    public DbSet<VacationBlock> VacationBlocks => Set<VacationBlock>();
+    public DbSet<WishDay> WishDays => Set<WishDay>();
+    public DbSet<WishDate> WishDates => Set<WishDate>();
+    public DbSet<StandardWeekEntry> StandardWeek => Set<StandardWeekEntry>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -46,5 +53,40 @@ public class PepoutDbContext(DbContextOptions<PepoutDbContext> options) : DbCont
         });
 
         b.Entity<WeekNote>().HasIndex(x => new { x.EmployeeId, x.WeekStart }).IsUnique();
+
+        b.Entity<Skill>(e =>
+        {
+            e.HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.BranchId, x.Name }).IsUnique();
+        });
+
+        b.Entity<EmployeeSkill>(e =>
+        {
+            e.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Skill>().WithMany().HasForeignKey(x => x.SkillId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.EmployeeId, x.SkillId }).IsUnique();
+        });
+
+        b.Entity<VacationRequest>(e =>
+        {
+            e.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.EmployeeId, x.From });
+        });
+
+        b.Entity<VacationBlock>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Cascade);
+
+        b.Entity<WishDay>(e =>
+        {
+            e.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.EmployeeId, x.Weekday }).IsUnique();
+        });
+
+        b.Entity<WishDate>().HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+
+        b.Entity<StandardWeekEntry>(e =>
+        {
+            e.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.EmployeeId, x.Variant, x.Day }).IsUnique();
+        });
     }
 }

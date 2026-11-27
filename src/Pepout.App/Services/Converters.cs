@@ -14,6 +14,16 @@ public class CountToVisibilityConverter : IValueConverter
         throw new NotSupportedException();
 }
 
+/// <summary>Für DatePicker: DateOnly ↔ DateTime.</summary>
+public class DateOnlyConverter : IValueConverter
+{
+    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is DateOnly d ? d.ToDateTime(TimeOnly.MinValue) : null;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is DateTime dt ? DateOnly.FromDateTime(dt) : Binding.DoNothing;
+}
+
 /// <summary>Sichtbar, wenn die Zahl 0 ist (z. B. "Keine Einträge").</summary>
 public class ZeroToVisibilityConverter : IValueConverter
 {
