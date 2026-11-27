@@ -143,7 +143,7 @@ public partial class EvaluationViewModel(WeekRepository weeks, BranchContext bra
         var cfg = branch.Config;
         var today = DateOnly.FromDateTime(DateTime.Today);
         var employees = await weeks.LoadEmployeesAsync(branch.Id);
-        var year = await weeks.LoadRangeAsync(branch.Id, new DateOnly(today.Year, 1, 1), new DateOnly(today.Year, 12, 31));
+        var year = await weeks.LoadRangeActualAsync(branch.Id, new DateOnly(today.Year, 1, 1), new DateOnly(today.Year, 12, 31));
 
         // Farben je Abteilung wie im Wochenplan
         var sections = employees.Select(e => e.Department?.Name ?? "Ohne Abteilung").Distinct().ToList();

@@ -168,7 +168,7 @@ public partial class DashboardViewModel : ObservableObject, IPage
         }
 
         var yearEmployees = await _weeks.LoadEmployeesAsync(_branch.Id);
-        var year = await _weeks.LoadRangeAsync(_branch.Id, new DateOnly(today.Year, 1, 1), new DateOnly(today.Year, 12, 31));
+        var year = await _weeks.LoadRangeActualAsync(_branch.Id, new DateOnly(today.Year, 1, 1), new DateOnly(today.Year, 12, 31));
         var accounts = HourAccounts.Compute(yearEmployees, year, today, cfg);
         var alarms = accounts.Where(a => a.Level == AccountLevel.Alert).ToList();
         var warns = accounts.Where(a => a.Level == AccountLevel.Warning).ToList();

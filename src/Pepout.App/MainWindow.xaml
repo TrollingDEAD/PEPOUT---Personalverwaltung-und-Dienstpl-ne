@@ -27,6 +27,7 @@
     <DataTemplate DataType="{x:Type vm:SkillsViewModel}"><views:SkillsView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:VacationViewModel}"><views:VacationView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:SickViewModel}"><views:SickView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:TimeTrackingViewModel}"><views:TimeTrackingView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:EvaluationViewModel}"><views:EvaluationView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:EmployeesViewModel}"><views:EmployeesView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><views:SettingsView /></DataTemplate>

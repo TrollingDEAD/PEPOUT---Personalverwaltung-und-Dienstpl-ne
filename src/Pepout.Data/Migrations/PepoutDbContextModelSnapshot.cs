@@ -275,6 +275,38 @@ namespace Pepout.Data.Migrations
                     b.ToTable("StandardWeek");
                 });
 
+            modelBuilder.Entity("Pepout.Core.Models.TimeBooking", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BreakMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("EmployeeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<TimeOnly>("End")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<TimeOnly>("Start")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId", "Date");
+
+                    b.ToTable("TimeBookings");
+                });
+
             modelBuilder.Entity("Pepout.Core.Models.VacationBlock", b =>
                 {
                     b.Property<int>("Id")
@@ -480,6 +512,15 @@ namespace Pepout.Data.Migrations
                 });
 
             modelBuilder.Entity("Pepout.Core.Models.StandardWeekEntry", b =>
+                {
+                    b.HasOne("Pepout.Core.Models.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Pepout.Core.Models.TimeBooking", b =>
                 {
                     b.HasOne("Pepout.Core.Models.Employee", null)
                         .WithMany()

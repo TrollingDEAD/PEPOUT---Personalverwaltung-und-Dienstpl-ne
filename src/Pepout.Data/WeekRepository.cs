@@ -51,6 +51,24 @@ public class WeekRepository(IDbContextFactory<PepoutDbContext> dbFactory)
             .Where(a => a.Employee!.BranchId == branchId && a.Date >= from && a.Date <= to).ToListAsync();
     }
 
+    /// <summary>Plan eines Zeitraums, überlagert mit den gebuchten Ist-Zeiten (für Stundenkonten).</summary>
+    public async Task<IReadOnlyList<ShiftAssignment>> LoadRangeActualAsync(int branchId, DateOnly from, DateOnly to)
+    {
+        var plan = await LoadRangeAsync(branchId, from, to);
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var bookings = await db.TimeBookings.AsNoTracking()
+            .Where(b => db.Employees.Any(e => e.Id == b.EmployeeId && e.BranchId == branchId) && b.Date >= from && b.Date <= to).ToListAsync();
+        return bookings.Count == 0 ? plan : ActualHours.Overlay(plan, bookings);
+    }
+
+    public async Task<IReadOnlyList<TimeBooking>> LoadBookingsAsync(int branchId, DateOnly from, DateOnly to)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        return await db.TimeBookings.AsNoTracking()
+            .Where(b => db.Employees.Any(e => e.Id == b.EmployeeId && e.BranchId == branchId) && b.Date >= from && b.Date <= to)
+            .OrderBy(b => b.Date).ThenBy(b => b.Start).ToListAsync();
+    }
+
     public async Task<IReadOnlyList<Employee>> LoadEmployeesAsync(int branchId, bool onlyActive = true)
     {
         await using var db = await dbFactory.CreateDbContextAsync();

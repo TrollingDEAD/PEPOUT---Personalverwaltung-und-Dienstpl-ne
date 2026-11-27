@@ -18,6 +18,7 @@ public class PepoutDbContext(DbContextOptions<PepoutDbContext> options) : DbCont
     public DbSet<WishDay> WishDays => Set<WishDay>();
     public DbSet<WishDate> WishDates => Set<WishDate>();
     public DbSet<StandardWeekEntry> StandardWeek => Set<StandardWeekEntry>();
+    public DbSet<TimeBooking> TimeBookings => Set<TimeBooking>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -82,6 +83,13 @@ public class PepoutDbContext(DbContextOptions<PepoutDbContext> options) : DbCont
         });
 
         b.Entity<WishDate>().HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+
+        b.Entity<TimeBooking>(e =>
+        {
+            e.Ignore(x => x.NetHours);
+            e.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.EmployeeId, x.Date });
+        });
 
         b.Entity<StandardWeekEntry>(e =>
         {
