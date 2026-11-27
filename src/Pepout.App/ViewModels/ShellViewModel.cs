@@ -31,6 +31,7 @@ public partial class ShellViewModel : ObservableObject
     private readonly UiSettings _ui;
     private readonly StartOptions _start;
     private readonly DayViewModel _day;
+    private readonly EvaluationViewModel _evaluation;
     private readonly UpdateService _updates;
     private bool _syncing;
 
@@ -42,6 +43,7 @@ public partial class ShellViewModel : ObservableObject
         _branch = branch;
         _start = start;
         _day = day;
+        _evaluation = evaluation;
         _ui = ui;
         _updates = updates;
         Plan = plan;
@@ -126,6 +128,7 @@ public partial class ShellViewModel : ObservableObject
         await _branch.LoadAsync(_ui.LastBranchId);
         RefreshBranches();
         if (_start.Date is { } d) { Plan.Monday = Pepout.Core.Planning.WeekMath.MondayOf(d); _day.Day = d.ToDateTime(TimeOnly.MinValue); }
+        if (_start.Tab is { } tab) _evaluation.Tab = tab;
         Selected = Items.FirstOrDefault(i => i.Key == _start.Page) ?? Items[0];
         AvailableUpdate = await _updates.CheckAsync();
     }

@@ -14,6 +14,26 @@ public class CountToVisibilityConverter : IValueConverter
         throw new NotSupportedException();
 }
 
+/// <summary>RadioButton ↔ Zahl: gewählt, wenn der Wert dem Parameter entspricht.</summary>
+public class IntEqualsConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is int i && int.TryParse(parameter?.ToString(), out var p) && i == p;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is true && int.TryParse(parameter?.ToString(), out var p) ? p : Binding.DoNothing;
+}
+
+/// <summary>Sichtbar, wenn die Zahl dem Parameter entspricht (Seitenwechsel per Tab).</summary>
+public class IntEqualsVisibilityConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is int i && int.TryParse(parameter?.ToString(), out var p) && i == p ? Visibility.Visible : Visibility.Collapsed;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
 /// <summary>Für DatePicker: DateOnly ↔ DateTime.</summary>
 public class DateOnlyConverter : IValueConverter
 {
