@@ -89,7 +89,7 @@ public partial class ShellViewModel : ObservableObject
     [ObservableProperty] private string _status = "";
     [ObservableProperty] private string? _availableUpdate;
 
-    public string Version => _updates.CurrentVersion;
+    public string Version => _updates.IsInstalled ? $"PEPOUT v{_updates.CurrentVersion}" : "PEPOUT · Entwicklungsversion";
 
     partial void OnSelectedChanged(NavItem? value)
     {

@@ -84,7 +84,7 @@
           <TextBlock Text="FILIALE" Style="{StaticResource CaptionText}" FontSize="11" Margin="2,0,0,4" />
           <ComboBox ItemsSource="{Binding Branches}" SelectedItem="{Binding SelectedBranch}" DisplayMemberPath="Name" HorizontalAlignment="Stretch" />
         </StackPanel>
-        <TextBlock DockPanel.Dock="Bottom" Text="{Binding Version, StringFormat='PEPOUT v{0}'}" Style="{StaticResource CaptionText}" Opacity="0.55" FontSize="11" Margin="8,8,0,0" />
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding Version}" Style="{StaticResource CaptionText}" Opacity="0.55" FontSize="11" Margin="8,8,0,0" />
 
         <ListBox ItemsSource="{Binding Source={StaticResource NavSource}}" SelectedItem="{Binding Selected}"
                  Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
