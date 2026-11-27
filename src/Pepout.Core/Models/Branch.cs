@@ -56,6 +56,20 @@ public class BranchConfig
     /// <summary>Mindestens so viele Sonntage im Jahr müssen frei sein (ArbZG §11).</summary>
     public int MinFreeSundays { get; set; } = 15;
 
+    /// <summary>Höchstens so viele Arbeitstage am Stück (0 = nicht prüfen). Personen können eine eigene Grenze haben.</summary>
+    public int MaxConsecutiveDays { get; set; } = 6;
+
+    /// <summary>Selbst definierte Regeln dieser Filiale.</summary>
+    public List<CustomRule> CustomRules { get; set; } = [];
+
+    /// <summary>Eingebaute Prüfungen ausschalten oder in der Schwere ändern, nach Schlüssel (z. B. "empty", "wishes").</summary>
+    public Dictionary<string, CheckSetting> CheckSettings { get; set; } = [];
+
+    /// <summary>Verbindliche Regeln einzelner Personen.</summary>
+    public List<PersonRule> PersonRules { get; set; } = [];
+
+    public PersonRule? RuleFor(int employeeId) => PersonRules.FirstOrDefault(r => r.EmployeeId == employeeId);
+
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = false };
 
     public string ToJson() => JsonSerializer.Serialize(this, Options);
@@ -68,6 +82,11 @@ public class BranchConfig
             var c = JsonSerializer.Deserialize<BranchConfig>(json, Options) ?? new BranchConfig();
             if (c.MinStaff.Length != 7) c.MinStaff = [.. c.MinStaff.Concat(Enumerable.Repeat(0, 7)).Take(7)];
             if (c.SalesDays.Length != 7) c.SalesDays = [.. c.SalesDays.Concat(Enumerable.Repeat(false, 7)).Take(7)];
+            c.CustomRules ??= [];
+            c.CheckSettings ??= [];
+            c.PersonRules ??= [];
+            foreach (var r in c.CustomRules) if (r.Days is not { Length: 7 }) r.Days = [.. (r.Days ?? []).Concat(Enumerable.Repeat(false, 7)).Take(7)];
+            foreach (var r in c.PersonRules) if (r.FreeDays is not { Length: 7 }) r.FreeDays = [.. (r.FreeDays ?? []).Concat(Enumerable.Repeat(false, 7)).Take(7)];
             return c;
         }
         catch (JsonException) { return new BranchConfig(); }

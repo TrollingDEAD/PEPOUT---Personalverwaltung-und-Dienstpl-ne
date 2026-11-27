@@ -112,20 +112,22 @@ public record WeekExtras(
 }
 
 public record WeekContext(DateOnly Monday, BranchConfig Config, IReadOnlyList<Employee> Employees,
-    IReadOnlyList<ShiftAssignment> Assignments, WeekExtras? Extras = null)
+    IReadOnlyList<ShiftAssignment> Assignments, WeekExtras? Extras = null, IReadOnlyList<ShiftAssignment>? Before = null)
 {
     public WeekExtras X => Extras ?? WeekExtras.Empty;
+    /// <summary>Einträge der Tage vor dieser Woche (für "Tage am Stück").</summary>
+    public IReadOnlyList<ShiftAssignment> Prior => Before ?? [];
 }
 
 /// <summary>Wochen-Check: prüft einen Plan gegen die Regeln der Filiale.</summary>
-public static class WeekChecker
+public static partial class WeekChecker
 {
     private static readonly string[] Days = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
     public static IReadOnlyList<CheckResult> Run(WeekContext ctx)
     {
         var emp = ctx.Employees.ToDictionary(e => e.Id);
-        return
+        var builtIn = ApplySettings(ctx.Config,
         [
             Staffing(ctx, emp),
             Cash(ctx),
@@ -137,7 +139,19 @@ public static class WeekChecker
             TargetDeviation(ctx),
             NoEntry(ctx),
             Wishes(ctx, emp),
-        ];
+            Consecutive(ctx, emp),
+            HolidayWork(ctx, emp),
+            TraineeAlone(ctx),
+            PersonRules(ctx, emp),
+        ]);
+        return [.. builtIn, .. CustomRuleChecks(ctx)];
+    }
+
+    /// <summary>Nur die Prüfungen, die eine einzelne Person betreffen: damit lässt sich ein möglicher Dienst vorab prüfen.</summary>
+    public static IReadOnlyList<CheckResult> RunPersonRules(WeekContext ctx)
+    {
+        var emp = ctx.Employees.ToDictionary(e => e.Id);
+        return ApplySettings(ctx.Config, [Consecutive(ctx, emp), HolidayWork(ctx, emp), PersonRules(ctx, emp)]);
     }
 
     private static CheckResult Make(string key, string title, CheckSeverity bad, List<CheckItem> items) =>

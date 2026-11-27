@@ -21,6 +21,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
     private Dictionary<int, Employee> _employees = [];
     private List<ShiftAssignment> _assignments = [];
     private WeekExtras _extras = WeekExtras.Empty;
+    private IReadOnlyList<ShiftAssignment> _before = [];
     private bool _jumping;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Title)), NotifyPropertyChangedFor(nameof(WeekLabel)), NotifyPropertyChangedFor(nameof(RangeLabel)), NotifyPropertyChangedFor(nameof(TodayIndex))]
@@ -126,6 +127,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
             _employees = _employeeList.ToDictionary(e => e.Id);
             _assignments = [.. data.Assignments];
             _extras = data.Extras;
+            _before = data.Before ?? [];
 
             Rows.Clear();
             string? section = null;
@@ -176,7 +178,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
 
     /// <summary>Einsatz-Assistent: wer kann diese Lücke füllen?</summary>
     public IReadOnlyList<Candidate> FindReplacements(Gap gap, int? excludeEmployeeId = null) =>
-        ReplacementFinder.Find(gap, new WeekContext(Monday, Config, _employeeList, _assignments, _extras), excludeEmployeeId);
+        ReplacementFinder.Find(gap, new WeekContext(Monday, Config, _employeeList, _assignments, _extras, _before), excludeEmployeeId);
 
     /// <summary>Trägt den vorgeschlagenen Dienst für eine Person ein.</summary>
     public async Task AssignAsync(Candidate candidate, DateOnly date)
@@ -216,6 +218,87 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
         Message = added == 0
             ? $"Standardwoche {variant}: nichts einzutragen (leer oder alles schon geplant)"
             : $"Standardwoche {variant}: {added} Einträge übernommen";
+        await LoadAsync();
+    }
+
+    private List<(int EmployeeId, DateOnly Date, ShiftEntry Entry)> _lastAuto = [];
+    public bool CanUndoAuto => _lastAuto.Count > 0;
+
+    /// <summary>
+    /// Füllt leere Felder automatisch: Standardwoche (A/B nach Kalenderwoche), danach Lücken in Besetzung, Kasse, Abschluss und eigenen Regeln.
+    /// Beachtet Wünsche, Personenregeln und Arbeitszeitrecht; vorhandene Einträge bleiben unverändert.
+    /// </summary>
+    [RelayCommand]
+    private async Task AutoFillAsync()
+    {
+        var variant = WeekMath.IsoWeek(Monday) % 2 == 1 ? "A" : "B";
+        AutoPlanResult result;
+        await _gate.WaitAsync();
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync();
+            var ids = _employeeList.Select(e => e.Id).ToList();
+            var standard = (await db.StandardWeek.AsNoTracking().Where(s => s.Variant == variant && ids.Contains(s.EmployeeId)).ToListAsync())
+                .Where(s => s.Kind != AssignmentKind.Unplanned).Select(s => (s.EmployeeId, s.Day, s.ToEntry())).ToList();
+            result = AutoPlanner.Fill(new WeekContext(Monday, Config, _employeeList, _assignments, _extras, _before), standard);
+
+            foreach (var c in result.Changes)
+            {
+                var a = new ShiftAssignment { EmployeeId = c.EmployeeId, Date = c.Date };
+                a.Apply(c.Entry);
+                db.Assignments.Add(a);
+            }
+            await db.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            Message = "Automatik fehlgeschlagen: " + ex.Message;
+            return;
+        }
+        finally { _gate.Release(); }
+
+        _lastAuto = [.. result.Changes.Select(c => (c.EmployeeId, c.Date, c.Entry))];
+        OnPropertyChanged(nameof(CanUndoAuto));
+        Message = result.Changes.Count == 0
+            ? "Automatik: nichts einzutragen" + (result.Open.Count > 0 ? $", {result.Open.Count} Lücken bleiben offen." : " – alles ist belegt.")
+            : $"Automatisch gefüllt: {result.FromStandard} aus Standardwoche {variant}, {result.FromGaps} Lücken geschlossen"
+              + (result.Skipped.Count > 0 ? $", {result.Skipped.Count} wegen Wünschen/Regeln übersprungen" : "")
+              + (result.Open.Count > 0 ? $", {result.Open.Count} Lücken offen." : ".");
+        await LoadAsync();
+
+        if (result.Skipped.Count + result.Open.Count > 0)
+        {
+            var lines = new List<string>();
+            if (result.Skipped.Count > 0) lines.Add("Nicht übernommen (Wünsche/Regeln):\n  " + string.Join("\n  ", result.Skipped.Take(12)) + (result.Skipped.Count > 12 ? "\n  …" : ""));
+            if (result.Open.Count > 0) lines.Add("Weiter offen (niemand passend gefunden):\n  " + string.Join("\n  ", result.Open.Take(12)) + (result.Open.Count > 12 ? "\n  …" : ""));
+            System.Windows.MessageBox.Show(string.Join("\n\n", lines) + "\n\nMit „Automatik rückgängig“ nimmst du alle automatischen Einträge wieder heraus.",
+                "Automatisch füllen", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+        }
+    }
+
+    /// <summary>Nimmt die Einträge der letzten Automatik wieder heraus (nur solange sie unverändert sind).</summary>
+    [RelayCommand]
+    private async Task UndoAutoFillAsync()
+    {
+        if (_lastAuto.Count == 0) return;
+        var removed = 0;
+        await _gate.WaitAsync();
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync();
+            foreach (var (emp, date, entry) in _lastAuto)
+            {
+                var a = await db.Assignments.FirstOrDefaultAsync(x => x.EmployeeId == emp && x.Date == date);
+                if (a is null || a.Kind != entry.Kind || a.Start != entry.Start || a.End != entry.End) continue;
+                db.Assignments.Remove(a);
+                removed++;
+            }
+            await db.SaveChangesAsync();
+        }
+        finally { _gate.Release(); }
+        _lastAuto = [];
+        OnPropertyChanged(nameof(CanUndoAuto));
+        Message = $"Automatik rückgängig: {removed} Einträge entfernt";
         await LoadAsync();
     }
 
@@ -353,7 +436,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
         }
 
         // Wochen-Check
-        var results = WeekChecker.Run(new WeekContext(Monday, cfg, _employeeList, _assignments, _extras));
+        var results = WeekChecker.Run(new WeekContext(Monday, cfg, _employeeList, _assignments, _extras, _before));
         if (Checks.Count != results.Count || !Checks.Select(c => c.Key).SequenceEqual(results.Select(r => r.Key)))
         {
             Checks.Clear();

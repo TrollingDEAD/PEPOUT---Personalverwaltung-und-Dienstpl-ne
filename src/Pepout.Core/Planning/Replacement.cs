@@ -23,6 +23,8 @@ public static class ReplacementFinder
         var skillId = string.IsNullOrWhiteSpace(gap.Skill) ? (int?)null
             : ctx.X.Skills.FirstOrDefault(s => s.Name.Equals(gap.Skill, StringComparison.OrdinalIgnoreCase))?.Id;
         var result = new List<Candidate>();
+        // Verstöße, die schon vor dem Vorschlag bestehen, dürfen den Vorschlag nicht verhindern.
+        var baseline = WeekChecker.RunPersonRules(ctx).SelectMany(r => r.Items.Select(i => r.Key + i.Text)).ToHashSet();
 
         foreach (var e in ctx.Employees)
         {
@@ -53,6 +55,23 @@ public static class ReplacementFinder
             var next = own.Where(a => a.IsWork && a.Date == gap.Date.AddDays(1)).OrderBy(a => a.StartsAt).FirstOrDefault();
             var gapEnd = gap.Date.ToDateTime(gap.From) + span;
             if (next is not null && next.StartsAt - gapEnd < MinRest) continue;
+
+            // Verbindliche Regeln: Personenregeln, Tage am Stück, Feiertag
+            var hypothetical = new ShiftAssignment { EmployeeId = e.Id, Date = gap.Date };
+            hypothetical.Apply(proposed);
+            var probe = ctx with { Assignments = [.. ctx.Assignments, hypothetical] };
+            var blocked = false;
+            foreach (var r in WeekChecker.RunPersonRules(probe))
+            {
+                foreach (var item in r.Items.Where(i => i.EmployeeId == e.Id && !baseline.Contains(r.Key + i.Text)))
+                {
+                    if (r.Severity == CheckSeverity.Error) { blocked = true; break; }
+                    notes.Add(item.Text[(item.Text.IndexOf(':') + 1)..].Trim());
+                    score -= 10;
+                }
+                if (blocked) break;
+            }
+            if (blocked) continue;
 
             // Stundenkonto der Woche
             var entries = own.Select(a => a.ToEntry()).ToList();

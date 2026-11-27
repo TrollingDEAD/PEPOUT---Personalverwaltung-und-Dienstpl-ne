@@ -183,11 +183,12 @@ public partial class CheckViewModel(string key) : ObservableObject
     {
         ["staffing"] = "Besetzung", ["cash"] = "Kasse", ["close"] = "Abschluss", ["skills"] = "Fähigkeiten", ["breaks"] = "Pausen",
         ["law"] = "Arbeitszeit", ["vacation"] = "Urlaub", ["target"] = "Soll", ["empty"] = "Ohne Eintrag", ["wishes"] = "Wünsche",
+        ["consecutive"] = "Am Stück", ["holiday"] = "Feiertag", ["trainee"] = "Azubi", ["person"] = "Personen",
     };
 
     public string Key { get; } = key;
-    public string ShortTitle => Short.GetValueOrDefault(Key, Key);
-    [ObservableProperty] private string _title = "";
+    public string ShortTitle => Short.TryGetValue(Key, out var s) ? s : Title;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShortTitle))] private string _title = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasIssues))] private int _count;
     [ObservableProperty] private Brush _indicator = Palette.Ok;
     [ObservableProperty] private bool _isExpanded;

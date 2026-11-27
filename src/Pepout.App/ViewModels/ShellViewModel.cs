@@ -37,11 +37,12 @@ public partial class ShellViewModel : ObservableObject
     private readonly SettingsViewModel _settings;
     private readonly UpdateService _updates;
     private readonly SkillsViewModel _skills;
+    private readonly RulesViewModel _rules;
     private bool _syncing;
 
     public ShellViewModel(BranchContext branch, UiSettings ui, StartOptions start, UpdateService updates, ImportWorkflow import,
         DashboardViewModel dashboard, PlanViewModel plan, DayViewModel day, PersonPlanViewModel person, StandardWeeksViewModel standard, WishesViewModel wishes,
-        SkillsViewModel skills, VacationViewModel vacation, SickViewModel sick, TimeTrackingViewModel time, EvaluationViewModel evaluation, PostingViewModel posting,
+        SkillsViewModel skills, RulesViewModel rules, VacationViewModel vacation, SickViewModel sick, TimeTrackingViewModel time, EvaluationViewModel evaluation, PostingViewModel posting,
         EmployeesViewModel employees, SettingsViewModel settings)
     {
         _branch = branch;
@@ -52,6 +53,7 @@ public partial class ShellViewModel : ObservableObject
         _employeesVm = employees;
         _settings = settings;
         _skills = skills;
+        _rules = rules;
         _ui = ui;
         _updates = updates;
         Plan = plan;
@@ -65,6 +67,7 @@ public partial class ShellViewModel : ObservableObject
             new("standard", "PLANEN", "Standardwochen", SymbolRegular.CalendarTemplate24, standard),
             new("wishes", "PLANEN", "Wünsche", SymbolRegular.HeartPulse24, wishes),
             new("skills", "PRÜFEN", "Fähigkeiten", SymbolRegular.Certificate24, skills),
+            new("rules", "PRÜFEN", "Regeln", SymbolRegular.ShieldCheckmark24, rules),
             new("vacation", "ABWESENHEIT", "Urlaub", SymbolRegular.WeatherSunny24, vacation),
             new("sick", "ABWESENHEIT", "Krankenstand", SymbolRegular.Stethoscope24, sick),
             new("time", "AUSWERTEN", "Zeiterfassung", SymbolRegular.Timer24, time),
@@ -140,7 +143,7 @@ public partial class ShellViewModel : ObservableObject
         await _branch.LoadAsync(_ui.LastBranchId);
         RefreshBranches();
         if (_start.Date is { } d) { Plan.Monday = Pepout.Core.Planning.WeekMath.MondayOf(d); _day.Day = d.ToDateTime(TimeOnly.MinValue); }
-        if (_start.Tab is { } tab) { _evaluation.Tab = tab; _vacation.Tab = tab; _employeesVm.Tab = tab; _settings.Tab = tab; _skills.Tab = tab; }
+        if (_start.Tab is { } tab) { _evaluation.Tab = tab; _vacation.Tab = tab; _employeesVm.Tab = tab; _settings.Tab = tab; _skills.Tab = tab; _rules.Tab = tab; }
         if (_start.Mode is { } mode) _vacation.ViewMode = mode;
         if (_start.Date is { } sd) _vacation.Month = new DateOnly(sd.Year, sd.Month, 1);
         Selected = Items.FirstOrDefault(i => i.Key == _start.Page) ?? Items[0];

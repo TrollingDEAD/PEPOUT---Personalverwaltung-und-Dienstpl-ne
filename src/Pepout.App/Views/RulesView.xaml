@@ -1,0 +1,317 @@
+<UserControl x:Class="Pepout.App.Views.RulesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+  <UserControl.Resources>
+    <DataTemplate x:Key="KpiChip">
+      <Border CornerRadius="15" Padding="12,5" Margin="0,0,8,6" BorderThickness="1"
+              Background="{DynamicResource ControlFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+        <StackPanel Orientation="Horizontal">
+          <Ellipse Width="9" Height="9" Fill="{Binding Status}" Margin="0,0,8,0" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding Label}" Opacity="0.75" />
+          <TextBlock Text="{Binding Value}" FontWeight="SemiBold" Margin="8,0,0,0" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+
+    <!-- Wochentag als Schalter -->
+    <Style x:Key="DayChip" TargetType="ToggleButton">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Margin" Value="0,0,6,0" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="Bd" CornerRadius="14" Width="38" Height="28" BorderThickness="1"
+                    Background="{DynamicResource ControlFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillColorTertiaryBrush}" />
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                <Setter TargetName="Bd" Property="BorderThickness" Value="2" />
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillColorTertiaryBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <DataTemplate x:Key="DayFlagTemplate">
+      <ToggleButton Style="{StaticResource DayChip}" Content="{Binding Label}" IsChecked="{Binding IsOn, Mode=TwoWay}" />
+    </DataTemplate>
+
+    <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+  </UserControl.Resources>
+
+  <DockPanel Margin="20,6,20,12">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <TextBlock Text="Regeln" FontSize="26" FontWeight="SemiBold" />
+      <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,0" TextWrapping="Wrap"
+                 Text="Was der Wochen-Check prüft und was „Automatisch füllen“ beachtet. Eingebaute Prüfungen einstellen, eigene Regeln für deine Filiale anlegen und verbindliche Regeln einzelner Personen festlegen." />
+    </StackPanel>
+
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Stats}" ItemTemplate="{StaticResource KpiChip}" VerticalAlignment="Center">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      </ItemsControl>
+      <StackPanel Orientation="Horizontal">
+        <RadioButton Style="{StaticResource PillRadio}" GroupName="RulesTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=0}">
+          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="ShieldCheckmark24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Prüfungen" /></StackPanel>
+        </RadioButton>
+        <RadioButton Style="{StaticResource PillRadio}" GroupName="RulesTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=1}">
+          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="TextBulletListSquareEdit24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Eigene Regeln" /></StackPanel>
+        </RadioButton>
+        <RadioButton Style="{StaticResource PillRadio}" GroupName="RulesTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=2}">
+          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="PersonLock24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Personen" /></StackPanel>
+        </RadioButton>
+      </StackPanel>
+    </DockPanel>
+
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="2,0,0,8"
+               Visibility="{Binding Message.Length, Converter={StaticResource CountToVisibility}}" />
+
+    <Grid>
+      <!-- ================================================== 1. Prüfungen -->
+      <Border Style="{StaticResource Card}" Padding="0" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=0}">
+        <DockPanel>
+          <Border DockPanel.Dock="Bottom" Padding="16,10" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+            <DockPanel>
+              <ui:Button DockPanel.Dock="Right" Content="Speichern" Icon="{ui:SymbolIcon Save24}" Appearance="Primary" Command="{Binding SaveCommand}" />
+              <TextBlock Style="{StaticResource CaptionText}" VerticalAlignment="Center"
+                         Text="Ausgeschaltete Prüfungen erscheinen nicht mehr im Wochen-Check und im Cockpit. „Standard“ nutzt die voreingestellte Schwere." />
+            </DockPanel>
+          </Border>
+          <Border DockPanel.Dock="Top" Padding="16,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="Höchstens" VerticalAlignment="Center" Margin="0,0,10,0" />
+              <ui:NumberBox Width="110" Value="{Binding MaxConsecutive, Mode=TwoWay}" Minimum="0" Maximum="14" SmallChange="1" SpinButtonPlacementMode="Inline" />
+              <TextBlock Text="Arbeitstage am Stück (0 = nicht prüfen). Einzelne Personen können eine eigene Grenze haben." Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="10,0,0,0" />
+            </StackPanel>
+          </Border>
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Checks}" Margin="16,6">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid Margin="0,6">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="64" /><ColumnDefinition Width="*" /><ColumnDefinition Width="170" /><ColumnDefinition Width="170" />
+                    </Grid.ColumnDefinitions>
+                    <ui:ToggleSwitch Grid.Column="0" IsChecked="{Binding Enabled, Mode=TwoWay}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding Description}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="{Binding DefaultText, StringFormat='Standard: {0}'}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                    <ComboBox Grid.Column="3" SelectedIndex="{Binding Mode, Mode=TwoWay}" IsEnabled="{Binding Enabled}" HorizontalAlignment="Stretch">
+                      <ComboBoxItem Content="Standardschwere" />
+                      <ComboBoxItem Content="immer Warnung" />
+                      <ComboBoxItem Content="immer Fehler" />
+                    </ComboBox>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+
+      <!-- ================================================== 2. Eigene Regeln -->
+      <Border Style="{StaticResource Card}" Padding="0" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=1}">
+        <DockPanel>
+          <Border DockPanel.Dock="Bottom" Padding="16,10" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+            <DockPanel>
+              <ui:Button DockPanel.Dock="Right" Content="Speichern" Icon="{ui:SymbolIcon Save24}" Appearance="Primary" Command="{Binding SaveCommand}" />
+              <TextBlock Style="{StaticResource CaptionText}" VerticalAlignment="Center"
+                         Text="Verstöße erscheinen im Wochen-Check mit dem Namen der Regel. „Wer kann einspringen?“ und „Automatisch füllen“ nutzen sie ebenfalls." />
+            </DockPanel>
+          </Border>
+          <Border DockPanel.Dock="Top" Padding="16,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+            <StackPanel Orientation="Horizontal">
+              <ui:Button Content="Fähigkeit mindestens …" Icon="{ui:SymbolIcon Certificate24}" Command="{Binding AddRuleCommand}" CommandParameter="skill" Margin="0,0,8,0"
+                         ToolTip="Z. B. Samstag 10–18 Uhr mindestens 1 Person mit Kasse" />
+              <ui:Button Content="Besetzung mindestens …" Icon="{ui:SymbolIcon PeopleTeam24}" Command="{Binding AddRuleCommand}" CommandParameter="staff"
+                         ToolTip="Z. B. Samstag 11–16 Uhr mindestens 5 Verkaufskräfte" />
+            </StackPanel>
+          </Border>
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <Grid>
+              <TextBlock Margin="40,40" TextWrapping="Wrap" TextAlignment="Center" Opacity="0.6" VerticalAlignment="Top"
+                         Visibility="{Binding Rules.Count, Converter={StaticResource ZeroToVisibility}}"
+                         Text="Noch keine eigenen Regeln. Beispiele: „Samstag 10–18 Uhr mindestens 1 Person mit Kasse“ oder „Samstag 11–16 Uhr mindestens 5 Verkaufskräfte“." />
+              <ItemsControl ItemsSource="{Binding Rules}" Margin="16,10">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border CornerRadius="8" Padding="14,12" Margin="0,0,0,10" BorderThickness="1"
+                            Background="{DynamicResource ControlFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                      <StackPanel>
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="64" /><ColumnDefinition Width="*" /><ColumnDefinition Width="150" /><ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <ui:ToggleSwitch Grid.Column="0" IsChecked="{Binding Enabled, Mode=TwoWay}" VerticalAlignment="Center" />
+                          <ui:TextBox Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Name der Regel" Margin="0,0,10,0" />
+                          <ComboBox Grid.Column="2" SelectedIndex="{Binding SeverityIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                            <ComboBoxItem Content="Warnung" />
+                            <ComboBoxItem Content="Fehler" />
+                          </ComboBox>
+                          <ui:Button Grid.Column="3" Icon="{ui:SymbolIcon Delete24}" Margin="10,0,0,0" ToolTip="Regel löschen"
+                                     Command="{Binding DataContext.DeleteRuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                        </Grid>
+                        <Grid Margin="0,12,0,0">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <StackPanel Grid.Column="0" Margin="0,0,24,0">
+                            <TextBlock Text="An diesen Tagen" Style="{StaticResource FieldLabel}" />
+                            <ItemsControl ItemsSource="{Binding Days}" ItemTemplate="{StaticResource DayFlagTemplate}">
+                              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Margin="0,0,24,0">
+                            <TextBlock Text="Zeitfenster" Style="{StaticResource FieldLabel}" />
+                            <StackPanel Orientation="Horizontal">
+                              <ui:TextBox Text="{Binding FromText, UpdateSourceTrigger=LostFocus}" Width="80" />
+                              <TextBlock Text="bis" VerticalAlignment="Center" Margin="8,0" />
+                              <ui:TextBox Text="{Binding ToText, UpdateSourceTrigger=LostFocus}" Width="80" />
+                            </StackPanel>
+                          </StackPanel>
+                          <StackPanel Grid.Column="2" Orientation="Horizontal">
+                            <StackPanel Margin="0,0,16,0">
+                              <TextBlock Text="Mindestens" Style="{StaticResource FieldLabel}" />
+                              <ui:NumberBox Width="110" Value="{Binding Count, Mode=TwoWay}" Minimum="1" Maximum="30" SmallChange="1" SpinButtonPlacementMode="Inline" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding IsSkillType, Converter={StaticResource BoolToVisibility}}">
+                              <TextBlock Text="mit Fähigkeit" Style="{StaticResource FieldLabel}" />
+                              <ComboBox Width="220" IsEditable="False"
+                                        ItemsSource="{Binding DataContext.SkillNames, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        SelectedItem="{Binding Skill, Mode=TwoWay}" />
+                            </StackPanel>
+                          </StackPanel>
+                        </Grid>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Grid>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+
+      <!-- ================================================== 3. Personen -->
+      <Grid Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=2}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="420" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Style="{StaticResource Card}" Padding="0">
+          <ListBox ItemsSource="{Binding People}" SelectedItem="{Binding SelectedPerson}" BorderThickness="0" Background="Transparent"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem">
+                <Setter Property="Padding" Value="8,2" />
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                      <Border x:Name="Bd" Background="Transparent" BorderThickness="3,0,0,0" BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter />
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}" /></Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                          <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillColorTertiaryBrush}" />
+                          <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Margin="6,6">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" Visibility="{Binding HasRule, Converter={StaticResource BoolToVisibility}}" />
+                  <TextBlock Text="keine Regeln" Style="{StaticResource CaptionText}" Opacity="0.45" Visibility="{Binding NoRule, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+
+        <Border Grid.Column="2" Style="{StaticResource Card}" Padding="0" Visibility="{Binding HasPerson, Converter={StaticResource BoolToVisibility}}">
+          <DockPanel>
+            <Border DockPanel.Dock="Bottom" Padding="16,10" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                  <ui:Button Content="Zurücksetzen" Command="{Binding ClearPersonCommand}" Margin="0,0,8,0" ToolTip="Alle Felder leeren – mit „Speichern“ wird die Regel entfernt." />
+                  <ui:Button Content="Speichern" Icon="{ui:SymbolIcon Save24}" Appearance="Primary" Command="{Binding SavePersonCommand}" />
+                </StackPanel>
+                <TextBlock Style="{StaticResource CaptionText}" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Text="Personenregeln sind verbindlich (Vertrag, Gesundheit, Jugendschutz). Persönliche Wünsche trägst du unter „Wünsche“ ein." />
+              </DockPanel>
+            </Border>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <StackPanel Margin="20,16">
+                <TextBlock Text="{Binding SelectedPerson.Name}" Style="{StaticResource SectionHeader}" Margin="0,0,0,14" />
+
+                <TextBlock Text="Feste freie Tage" Style="{StaticResource FieldLabel}" />
+                <ItemsControl ItemsSource="{Binding PersonDays}" ItemTemplate="{StaticResource DayFlagTemplate}" Margin="0,0,0,16">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                  <CheckBox Content="Keine Frühschicht" IsChecked="{Binding NoEarly, Mode=TwoWay}" Margin="0,0,24,0" />
+                  <CheckBox Content="Keine Spätschicht" IsChecked="{Binding NoLate, Mode=TwoWay}" />
+                </StackPanel>
+
+                <Grid Margin="0,0,0,16">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0">
+                    <TextBlock Text="Max. Tage am Stück (0 = Filial-Standard)" Style="{StaticResource FieldLabel}" />
+                    <ui:NumberBox Value="{Binding PMaxConsecutive, Mode=TwoWay}" Minimum="0" Maximum="14" SmallChange="1" SpinButtonPlacementMode="Inline" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2">
+                    <TextBlock Text="Max. Arbeitstage je Woche (0 = egal)" Style="{StaticResource FieldLabel}" />
+                    <ui:NumberBox Value="{Binding PMaxDaysPerWeek, Mode=TwoWay}" Minimum="0" Maximum="7" SmallChange="1" SpinButtonPlacementMode="Inline" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="4">
+                    <TextBlock Text="Max. Std je Tag (0 = egal)" Style="{StaticResource FieldLabel}" />
+                    <ui:NumberBox Value="{Binding PMaxHoursPerDay, Mode=TwoWay}" Minimum="0" Maximum="12" SmallChange="0.5" SpinButtonPlacementMode="Inline" />
+                  </StackPanel>
+                </Grid>
+
+                <Grid Margin="0,0,0,16">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0">
+                    <TextBlock Text="Wochenstunden mindestens (0 = egal)" Style="{StaticResource FieldLabel}" />
+                    <ui:NumberBox Value="{Binding PMinWeekHours, Mode=TwoWay}" Minimum="0" Maximum="60" SmallChange="1" SpinButtonPlacementMode="Inline" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2">
+                    <TextBlock Text="Wochenstunden höchstens (0 = egal)" Style="{StaticResource FieldLabel}" />
+                    <ui:NumberBox Value="{Binding PMaxWeekHours, Mode=TwoWay}" Minimum="0" Maximum="60" SmallChange="1" SpinButtonPlacementMode="Inline" />
+                  </StackPanel>
+                </Grid>
+
+                <TextBlock Text="Bemerkung (nur für dich)" Style="{StaticResource FieldLabel}" />
+                <ui:TextBox Text="{Binding PNote, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="z. B. Kinderbetreuung bis 15 Uhr, Berufsschule dienstags" />
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+      </Grid>
+    </Grid>
+  </DockPanel>
+</UserControl>

@@ -9,7 +9,8 @@ public record WeekData(
     IReadOnlyList<ShiftAssignment> Assignments,
     IReadOnlyDictionary<int, string> Notes,
     IReadOnlyList<ShiftType> Templates,
-    WeekExtras Extras);
+    WeekExtras Extras,
+    IReadOnlyList<ShiftAssignment>? Before = null);
 
 /// <summary>Lädt alles, was für die Anzeige und Prüfung einer Woche einer Filiale nötig ist.</summary>
 public class WeekRepository(IDbContextFactory<PepoutDbContext> dbFactory)
@@ -40,7 +41,10 @@ public class WeekRepository(IDbContextFactory<PepoutDbContext> dbFactory)
         var wishDays = await db.WishDays.AsNoTracking().Where(w => ids.Contains(w.EmployeeId)).ToListAsync();
         var wishDates = await db.WishDates.AsNoTracking().Where(w => ids.Contains(w.EmployeeId) && w.To >= monday && w.From <= end).ToListAsync();
 
-        return new WeekData(employees, assignments, notes, templates, new WeekExtras(skills, byEmployee, wishDays, wishDates));
+        var before = await db.Assignments.AsNoTracking()
+            .Where(a => ids.Contains(a.EmployeeId) && a.Date >= monday.AddDays(-7) && a.Date < monday).ToListAsync();
+
+        return new WeekData(employees, assignments, notes, templates, new WeekExtras(skills, byEmployee, wishDays, wishDates), before);
     }
 
     /// <summary>Alle Einträge eines Zeitraums für die Personen einer Filiale (für Auswertungen).</summary>

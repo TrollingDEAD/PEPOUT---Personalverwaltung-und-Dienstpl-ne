@@ -172,7 +172,7 @@ public partial class DayViewModel(WeekRepository weeks, IDbContextFactory<Pepout
         }
 
         // Wochenleiste mit Ampel je Tag
-        var weekResults = WeekChecker.Run(new WeekContext(monday, cfg, _data.Employees, _data.Assignments, _data.Extras));
+        var weekResults = WeekChecker.Run(new WeekContext(monday, cfg, _data.Employees, _data.Assignments, _data.Extras, _data.Before));
         WeekDays.Clear();
         for (var i = 0; i < 7; i++)
         {
@@ -200,7 +200,7 @@ public partial class DayViewModel(WeekRepository weeks, IDbContextFactory<Pepout
     {
         var failing = FailingIds;
         var assignments = _data.Assignments.Where(a => !(a.Date == Date && failing.Contains(a.EmployeeId))).ToList();
-        return new WeekContext(WeekMath.MondayOf(Date), branch.Config, _data.Employees, assignments, _data.Extras);
+        return new WeekContext(WeekMath.MondayOf(Date), branch.Config, _data.Employees, assignments, _data.Extras, _data.Before);
     }
 
     public void Recompute()

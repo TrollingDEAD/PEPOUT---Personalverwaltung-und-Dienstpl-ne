@@ -44,6 +44,7 @@ public partial class App : Application
                 s.AddSingleton<StandardWeeksViewModel>();
                 s.AddSingleton<WishesViewModel>();
                 s.AddSingleton<SkillsViewModel>();
+                s.AddSingleton<RulesViewModel>();
                 s.AddSingleton<VacationViewModel>();
                 s.AddSingleton<SickViewModel>();
                 s.AddSingleton<TimeTrackingViewModel>();

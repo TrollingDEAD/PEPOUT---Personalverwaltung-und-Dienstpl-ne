@@ -114,7 +114,7 @@ public partial class DashboardViewModel : ObservableObject, IPage
         {
             var d = await _weeks.LoadAsync(_branch.Id, monday.AddDays(7 * w));
             data.Add(d);
-            results.Add(WeekChecker.Run(new WeekContext(monday.AddDays(7 * w), cfg, d.Employees, d.Assignments, d.Extras)));
+            results.Add(WeekChecker.Run(new WeekContext(monday.AddDays(7 * w), cfg, d.Employees, d.Assignments, d.Extras, d.Before)));
         }
         var employees = data[0].Employees;
         var byId = employees.ToDictionary(e => e.Id);
