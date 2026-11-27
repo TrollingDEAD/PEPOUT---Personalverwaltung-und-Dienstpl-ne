@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -22,16 +24,21 @@ public static class Palette
     public const string KeyCell = "CardBackgroundFillColorDefaultBrush";
 
     public static readonly Brush Violation = B("#F0605A");
+    public static readonly Brush Ok = B("#4CB86A"), Warn = B("#E3A33B"), Error = B("#F0605A");
 
     // Halbtransparente Töne: lesbar auf dunklem und hellem Hintergrund.
-    public static readonly Brush Early = B("#66F2B134"), Late = B("#6642A5F5"), Free = B("#33909090"),
+    public static readonly Brush Early = B("#66F2B134"), Mid = B("#66B0BEC5"), Late = B("#6642A5F5"), Free = B("#33909090"),
         Vacation = B("#6643A047"), Sick = B("#66E53935"), School = B("#669C27B0"),
         Seminar = B("#6600ACC1"), Through = B("#66FF9800");
 
-    public static Brush For(ShiftEntry e) => e.Kind switch
+    public static Brush For(ShiftEntry e, BranchConfig config) => e.Kind switch
     {
-        AssignmentKind.Work when e.Start is { } s && s < new TimeOnly(11, 0) => Early,
-        AssignmentKind.Work => Late,
+        AssignmentKind.Work => ShiftClassifier.Classify(e, config) switch
+        {
+            ShiftClass.Early => Early,
+            ShiftClass.Late => Late,
+            _ => Mid,
+        },
         AssignmentKind.Free => Free,
         AssignmentKind.Vacation => Vacation,
         AssignmentKind.Sick => Sick,
@@ -40,11 +47,14 @@ public static class Palette
         AssignmentKind.Through => Through,
         _ => Brushes.Transparent,
     };
+
+    public static Brush For(CheckSeverity s) => s switch { CheckSeverity.Ok => Ok, CheckSeverity.Warning => Warn, _ => Error };
 }
 
 /// <summary>Eine Tageszelle im Wochenraster (Mitarbeiter × Tag).</summary>
 public partial class DayCell(PlanViewModel plan, PlanRow row, DateOnly date) : ObservableObject
 {
+    private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
     private ShiftEntry _entry = ShiftEntry.Unplanned;
 
     public PlanRow Row { get; } = row;
@@ -56,9 +66,9 @@ public partial class DayCell(PlanViewModel plan, PlanRow row, DateOnly date) : O
         set => plan.TryEdit(this, value);
     }
 
-    public Brush Background => Palette.For(_entry);
+    public Brush Background => Palette.For(_entry, plan.Config);
     public string PauseText => _entry.HasTimes ? _entry.BreakMinutes.ToString() : "";
-    public string HoursText => _entry.HasTimes ? _entry.NetHours.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) : "";
+    public string HoursText => _entry.HasTimes ? _entry.NetHours.ToString("0.00", De) : "";
     /// <summary>Text für den Aushang (Druck).</summary>
     public string PostingText => ShiftParser.FormatPosting(_entry);
 
@@ -111,6 +121,40 @@ public partial class PlanRow(PlanViewModel plan, Employee? employee, string titl
 public partial class CoverageCell : ObservableObject
 {
     [ObservableProperty] private int _early;
+    [ObservableProperty] private int _mid;
     [ObservableProperty] private int _late;
     [ObservableProperty] private int _vacation;
+}
+
+/// <summary>Ein Prüfpunkt im Wochen-Check mit seinen Fundstellen.</summary>
+public partial class CheckViewModel(string key) : ObservableObject
+{
+    public string Key { get; } = key;
+    [ObservableProperty] private string _title = "";
+    [ObservableProperty] private int _count;
+    [ObservableProperty] private Brush _indicator = Palette.Ok;
+    [ObservableProperty] private bool _isExpanded;
+    public ObservableCollection<CheckItem> Items { get; } = [];
+
+    public void Update(CheckResult r)
+    {
+        Title = r.Title;
+        Count = r.Count;
+        Indicator = Palette.For(r.Severity);
+        Items.Clear();
+        foreach (var i in r.Items) Items.Add(i);
+        if (r.Items.Count == 0) IsExpanded = false;
+    }
+}
+
+public class SlotCell
+{
+    public string Text { get; init; } = "";
+    public Brush Fill { get; init; } = Brushes.Transparent;
+}
+
+public class SlotRow
+{
+    public string Time { get; init; } = "";
+    public SlotCell[] Cells { get; init; } = [];
 }

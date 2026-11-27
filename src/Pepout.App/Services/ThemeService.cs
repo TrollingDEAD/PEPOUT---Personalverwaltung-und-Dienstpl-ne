@@ -12,6 +12,8 @@ public class UiSettings
 {
     public bool IsDark { get; set; } = true;
     public string Accent { get; set; } = "#4C8DFF";
+    /// <summary>Zuletzt gewählte Filiale.</summary>
+    public int? LastBranchId { get; set; }
 
     private static string FilePath => Path.Combine(DataPaths.AppData, "ui-settings.json");
 

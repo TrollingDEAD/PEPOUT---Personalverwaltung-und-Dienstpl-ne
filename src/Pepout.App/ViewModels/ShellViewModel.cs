@@ -1,0 +1,121 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Pepout.App.Services;
+using Pepout.Core.Models;
+using Pepout.Data;
+using Wpf.Ui.Controls;
+
+namespace Pepout.App.ViewModels;
+
+public class NavItem(string key, string group, string title, SymbolRegular symbol, IPage page)
+{
+    public string Key { get; } = key;
+    public string Group { get; } = group;
+    public string Title { get; } = title;
+    public SymbolRegular Symbol { get; } = symbol;
+    public IPage Page { get; } = page;
+}
+
+public class PostingViewModel(PlanViewModel plan, PrintService printer) : IPage
+{
+    public PlanViewModel Plan { get; } = plan;
+    public PrintService Printer { get; } = printer;
+    public Task OnShownAsync() => Plan.LoadAsync();
+}
+
+/// <summary>Hauptfenster: Navigation nach Arbeitsschritten, Filialwahl, Status und Updates.</summary>
+public partial class ShellViewModel : ObservableObject
+{
+    private readonly BranchContext _branch;
+    private readonly UiSettings _ui;
+    private readonly UpdateService _updates;
+    private bool _syncing;
+
+    public ShellViewModel(BranchContext branch, UiSettings ui, UpdateService updates, ImportWorkflow import,
+        DashboardViewModel dashboard, PlanViewModel plan, PostingViewModel posting,
+        EmployeesViewModel employees, SettingsViewModel settings)
+    {
+        _branch = branch;
+        _ui = ui;
+        _updates = updates;
+        Plan = plan;
+
+        Items =
+        [
+            new("dashboard", "START", "Cockpit", SymbolRegular.Home24, dashboard),
+            new("plan", "PLANEN", "Wochenplan", SymbolRegular.CalendarLtr24, plan),
+            new("posting", "AUSHÄNGEN", "Aushang", SymbolRegular.Print24, posting),
+            new("employees", "VERWALTEN", "Mitarbeiter", SymbolRegular.People24, employees),
+            new("settings", "VERWALTEN", "Einstellungen", SymbolRegular.Settings24, settings),
+        ];
+
+        dashboard.NavigateRequested += Navigate;
+        import.Imported += monday =>
+        {
+            plan.Monday = monday;
+            plan.Message = "Import abgeschlossen";
+            Navigate("plan");
+        };
+        plan.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PlanViewModel.Message)) Status = plan.Message;
+        };
+        branch.ListChanged += RefreshBranches;
+        branch.Changed += () =>
+        {
+            _ui.LastBranchId = _branch.Id;
+            _ui.Save();
+            RefreshBranches();
+            _ = Selected?.Page.OnShownAsync();
+        };
+    }
+
+    public PlanViewModel Plan { get; }
+    public IReadOnlyList<NavItem> Items { get; }
+    public ObservableCollection<Branch> Branches { get; } = [];
+
+    [ObservableProperty] private NavItem? _selected;
+    [ObservableProperty] private object? _current;
+    [ObservableProperty] private Branch? _selectedBranch;
+    [ObservableProperty] private string _status = "";
+    [ObservableProperty] private string? _availableUpdate;
+
+    public string Version => _updates.CurrentVersion;
+
+    partial void OnSelectedChanged(NavItem? value)
+    {
+        if (value is null) return;
+        Current = value.Page;
+        _ = value.Page.OnShownAsync();
+    }
+
+    partial void OnSelectedBranchChanged(Branch? value)
+    {
+        if (_syncing || value is null || value.Id == _branch.Id) return;
+        _ = _branch.SwitchAsync(value.Id);
+    }
+
+    public void Navigate(string key) => Selected = Items.FirstOrDefault(i => i.Key == key) ?? Selected;
+
+    private void RefreshBranches()
+    {
+        _syncing = true;
+        Branches.Clear();
+        foreach (var b in _branch.Branches) Branches.Add(b);
+        SelectedBranch = Branches.FirstOrDefault(b => b.Id == _branch.Id);
+        _syncing = false;
+    }
+
+    [RelayCommand]
+    public async Task StartAsync()
+    {
+        await _branch.LoadAsync(_ui.LastBranchId);
+        RefreshBranches();
+        Selected = Items[0];
+        AvailableUpdate = await _updates.CheckAsync();
+    }
+
+    [RelayCommand]
+    private Task InstallUpdateAsync() => _updates.DownloadAndRestartAsync();
+}

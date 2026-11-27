@@ -3,12 +3,20 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.EntityFrameworkCore;
+using Pepout.App.Services;
 using Pepout.Core.Models;
 using Pepout.Data;
 
 namespace Pepout.App.ViewModels;
 
-public partial class EmployeesViewModel(IDbContextFactory<PepoutDbContext> dbFactory) : ObservableObject
+/// <summary>Eine Seite der Hauptnavigation; wird beim Anzeigen aktualisiert.</summary>
+public interface IPage
+{
+    Task OnShownAsync();
+}
+
+public partial class EmployeesViewModel(IDbContextFactory<PepoutDbContext> dbFactory, BranchContext branch, ImportWorkflow import)
+    : ObservableObject, IPage
 {
     public ObservableCollection<Employee> Employees { get; } = [];
     public ObservableCollection<Department> Departments { get; } = [];
@@ -16,17 +24,22 @@ public partial class EmployeesViewModel(IDbContextFactory<PepoutDbContext> dbFac
     [ObservableProperty] private Employee? _selected;
     [ObservableProperty] private string _status = "";
 
+    public Task OnShownAsync() => LoadAsync();
+
     [RelayCommand]
     public async Task LoadAsync()
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         Departments.Clear();
-        foreach (var d in await db.Departments.AsNoTracking().OrderBy(d => d.SortOrder).ToListAsync()) Departments.Add(d);
+        foreach (var d in await db.Departments.AsNoTracking().Where(d => d.BranchId == branch.Id).OrderBy(d => d.SortOrder).ToListAsync())
+            Departments.Add(d);
 
         Employees.Clear();
-        foreach (var e in await db.Employees.AsNoTracking().OrderBy(e => e.DepartmentId).ThenBy(e => e.SortOrder).ThenBy(e => e.LastName).ToListAsync())
+        foreach (var e in (await db.Employees.AsNoTracking().Where(e => e.BranchId == branch.Id).ToListAsync())
+                     .OrderBy(e => Departments.FirstOrDefault(d => d.Id == e.DepartmentId)?.SortOrder ?? int.MaxValue)
+                     .ThenBy(e => e.SortOrder).ThenBy(e => e.LastName, StringComparer.CurrentCulture))
             Employees.Add(e);
-        Status = $"{Employees.Count} Mitarbeiter";
+        Status = $"{Employees.Count} Mitarbeiter in {branch.Current.Name}";
     }
 
     [RelayCommand]
@@ -35,6 +48,7 @@ public partial class EmployeesViewModel(IDbContextFactory<PepoutDbContext> dbFac
         await using var db = await dbFactory.CreateDbContextAsync();
         var e = new Employee
         {
+            BranchId = branch.Id,
             LastName = "Neu",
             SortOrder = Employees.Count == 0 ? 1 : Employees.Max(x => x.SortOrder) + 1,
             DepartmentId = Departments.FirstOrDefault()?.Id,
@@ -67,4 +81,6 @@ public partial class EmployeesViewModel(IDbContextFactory<PepoutDbContext> dbFac
         await db.SaveChangesAsync();
         Employees.Remove(Selected);
     }
+
+    [RelayCommand] private Task ImportAsync() => import.RunAsync();
 }

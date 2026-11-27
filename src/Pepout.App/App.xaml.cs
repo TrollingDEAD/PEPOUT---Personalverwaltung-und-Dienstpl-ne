@@ -20,6 +20,7 @@ public partial class App : Application
         Directory.CreateDirectory(DataPaths.AppData);
 
         BackupDatabase();
+        var legacy = DbInitializer.BackupLegacyDatabase();
 
         _host = Host.CreateDefaultBuilder()
             .UseSerilog((_, cfg) => cfg.WriteTo.File(
@@ -28,20 +29,21 @@ public partial class App : Application
             {
                 s.AddDbContextFactory<PepoutDbContext>(o => o.UseSqlite($"Data Source={DataPaths.Database}"));
                 s.AddSingleton(UiSettings.Load());
+                s.AddSingleton<BranchContext>();
+                s.AddSingleton<WeekRepository>();
                 s.AddSingleton<PlanImportService>();
+                s.AddSingleton<ImportWorkflow>();
                 s.AddSingleton<UpdateService>();
                 s.AddSingleton<PrintService>();
-                s.AddSingleton<EmployeesViewModel>();
+                s.AddSingleton<DashboardViewModel>();
                 s.AddSingleton<PlanViewModel>();
-                s.AddSingleton<MainViewModel>();
+                s.AddSingleton<PostingViewModel>();
+                s.AddSingleton<EmployeesViewModel>();
+                s.AddSingleton<SettingsViewModel>();
+                s.AddSingleton<ShellViewModel>();
                 s.AddSingleton<MainWindow>();
             })
             .Build();
-
-        await _host.StartAsync();
-
-        using (var db = await _host.Services.GetRequiredService<IDbContextFactory<PepoutDbContext>>().CreateDbContextAsync())
-            await db.Database.EnsureCreatedAsync(); // TODO: auf EF-Migrations umstellen, sobald das Schema stabil ist
 
         DispatcherUnhandledException += (_, ex) =>
         {
@@ -50,8 +52,27 @@ public partial class App : Application
             ex.Handled = true;
         };
 
+        await _host.StartAsync();
+
+        try
+        {
+            await DbInitializer.InitializeAsync(_host.Services.GetRequiredService<IDbContextFactory<PepoutDbContext>>());
+        }
+        catch (Exception ex)
+        {
+            Log.Fatal(ex, "Datenbank konnte nicht gestartet werden");
+            MessageBox.Show("Die Datenbank konnte nicht gestartet werden:\n" + ex.Message, "PEPOUT", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown();
+            return;
+        }
+
         ThemeService.Apply(_host.Services.GetRequiredService<UiSettings>());
         _host.Services.GetRequiredService<MainWindow>().Show();
+
+        if (legacy is not null)
+            MessageBox.Show($"Die Datenbank einer frühen Testversion wurde nicht übernommen, sondern gesichert:\n{legacy}\n\n" +
+                            "PEPOUT beginnt mit einer frischen Datenbank. Deine Pläne kannst du über „Plan importieren“ erneut einlesen.",
+                "PEPOUT", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     /// <summary>Tägliche Kopie der Datenbank (die letzten 14 bleiben erhalten).</summary>

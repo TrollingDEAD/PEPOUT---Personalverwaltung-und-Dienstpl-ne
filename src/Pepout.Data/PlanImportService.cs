@@ -7,14 +7,15 @@ namespace Pepout.Data;
 
 public record ImportResult(int NewEmployees, int UpdatedEmployees, int Entries, int NewDepartments);
 
-/// <summary>Schreibt einen eingelesenen Wochenplan in die lokale Datenbank (Mitarbeiter, Abteilungen, Einträge, Bemerkungen).</summary>
-public class PlanImportService(IDbContextFactory<PepoutDbContext> dbFactory)
+/// <summary>Schreibt einen eingelesenen Wochenplan in die lokale Datenbank der aktuellen Filiale.</summary>
+public class PlanImportService(IDbContextFactory<PepoutDbContext> dbFactory, BranchContext branch)
 {
     public async Task<ImportResult> ImportAsync(ImportedPlan plan)
     {
+        var branchId = branch.Id;
         await using var db = await dbFactory.CreateDbContextAsync();
-        var departments = await db.Departments.ToListAsync();
-        var employees = await db.Employees.ToListAsync();
+        var departments = await db.Departments.Where(d => d.BranchId == branchId).ToListAsync();
+        var employees = await db.Employees.Where(e => e.BranchId == branchId).ToListAsync();
         int newEmp = 0, updEmp = 0, newDept = 0, entries = 0;
 
         var matched = new List<(ImportedEmployee Src, Employee Emp)>();
@@ -23,7 +24,14 @@ public class PlanImportService(IDbContextFactory<PepoutDbContext> dbFactory)
             var dept = departments.FirstOrDefault(d => d.Name.Equals(src.Department, StringComparison.OrdinalIgnoreCase));
             if (dept is null)
             {
-                dept = new Department { Name = src.Department, SortOrder = departments.Count == 0 ? 1 : departments.Max(d => d.SortOrder) + 1 };
+                dept = new Department
+                {
+                    BranchId = branchId, Name = src.Department,
+                    SortOrder = departments.Count == 0 ? 1 : departments.Max(d => d.SortOrder) + 1,
+                    // Lager und Büro zählen nicht zur Verkaufsbesetzung
+                    CountsAsSales = !(src.Department.Contains("Lager", StringComparison.OrdinalIgnoreCase) ||
+                                      src.Department.Contains("Büro", StringComparison.OrdinalIgnoreCase)),
+                };
                 db.Departments.Add(dept);
                 departments.Add(dept);
                 newDept++;
@@ -34,7 +42,7 @@ public class PlanImportService(IDbContextFactory<PepoutDbContext> dbFactory)
                 e.FirstName.Equals(src.FirstName, StringComparison.OrdinalIgnoreCase));
             if (emp is null)
             {
-                emp = new Employee { LastName = src.LastName, FirstName = src.FirstName };
+                emp = new Employee { BranchId = branchId, LastName = src.LastName, FirstName = src.FirstName };
                 db.Employees.Add(emp);
                 employees.Add(emp);
                 newEmp++;

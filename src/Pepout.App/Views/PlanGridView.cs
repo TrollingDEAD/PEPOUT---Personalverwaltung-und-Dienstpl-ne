@@ -18,6 +18,19 @@ public class PlanGridView : UserControl
     public bool IsPrint { get; set; }
 
     private PlanViewModel? _vm;
+    private readonly Dictionary<(int Employee, int Day), TextBox> _boxes = [];
+
+    /// <summary>Springt zur Zelle (Person × Tag); fehlt eine Angabe, wird die erste passende Zelle genommen.</summary>
+    public void FocusEmployeeDay(int? employeeId, DateOnly? date)
+    {
+        var match = _boxes
+            .Where(kv => (employeeId is null || kv.Key.Employee == employeeId) && (date is null || kv.Key.Day == date.Value.DayNumber))
+            .OrderBy(kv => kv.Key.Day).Select(kv => kv.Value).FirstOrDefault();
+        if (match is null) return;
+        match.BringIntoView();
+        match.Focus();
+        match.SelectAll();
+    }
 
     public PlanGridView()
     {
@@ -67,6 +80,7 @@ public class PlanGridView : UserControl
     private Grid BuildEditor(PlanViewModel vm)
     {
         var g = new Grid { SnapsToDevicePixels = true };
+        _boxes.Clear();
 
         // Spalten: Name | 7 × (Schicht, Pause, Std) | Σ Std | Soll | ± | Hinweise
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star), MinWidth = 170 });
@@ -129,6 +143,7 @@ public class PlanGridView : UserControl
         var summary = new (string Label, string Prop)[]
         {
             ("Früh VK", nameof(CoverageCell.Early)),
+            ("Mittel VK", nameof(CoverageCell.Mid)),
             ("Spät VK", nameof(CoverageCell.Late)),
             ("Im Urlaub", nameof(CoverageCell.Vacation)),
         };
@@ -169,7 +184,9 @@ public class PlanGridView : UserControl
         inner.SetBinding(Border.BackgroundProperty, new Binding(nameof(DayCell.Background)) { Source = cell });
         inner.SetBinding(Border.BorderBrushProperty, new Binding(nameof(DayCell.Border)) { Source = cell });
         inner.SetBinding(ToolTipProperty, new Binding(nameof(DayCell.Violation)) { Source = cell });
-        inner.Child = Editor(new Binding(nameof(DayCell.Text)) { Source = cell, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.LostFocus }, center: true);
+        var box = Editor(new Binding(nameof(DayCell.Text)) { Source = cell, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.LostFocus }, center: true);
+        _boxes[(cell.Row.Employee!.Id, cell.Date.DayNumber)] = box;
+        inner.Child = box;
         outer.Child = inner;
         return outer;
     }
@@ -239,8 +256,8 @@ public class PlanGridView : UserControl
         Put(g, Label("Legende", Palette.KeyHeader, bold: true, left: true, size: 14), r, 0);
         var legend = new (string Text, Brush Color)[]
         {
-            ("Früh", Palette.Early), ("Spät", Palette.Late), ("frei", Palette.Free), ("Urlaub", Palette.Vacation),
-            ("Krank", Palette.Sick), ("Schule", Palette.School), ("Seminar", Palette.Seminar),
+            ("Früh", Palette.Early), ("Mittel", Palette.Mid), ("Spät", Palette.Late), ("frei", Palette.Free),
+            ("Urlaub", Palette.Vacation), ("Krank", Palette.Sick), ("Schule", Palette.School),
         };
         for (var i = 0; i < legend.Length; i++)
         {

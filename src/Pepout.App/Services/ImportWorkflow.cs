@@ -1,0 +1,75 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Input;
+using Pepout.Core.Import;
+using Pepout.Core.Planning;
+using Pepout.Data;
+
+namespace Pepout.App.Services;
+
+/// <summary>Dialogfolge für den Import eines bisherigen Plans: Datei wählen, Wochen wählen, bestätigen, übernehmen.</summary>
+public class ImportWorkflow(PlanImportService import)
+{
+    /// <summary>Nach erfolgreichem Import: die erste importierte Woche.</summary>
+    public event Action<DateOnly>? Imported;
+
+    public async Task RunAsync()
+    {
+        var owner = Application.Current.MainWindow;
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "OpenDocument-Tabelle (*.ods)|*.ods", Title = "Dienstplan importieren" };
+        if (dlg.ShowDialog(owner) != true) return;
+        var path = dlg.FileName;
+
+        try
+        {
+            IReadOnlyList<string> sheets;
+            Mouse.OverrideCursor = Cursors.Wait;
+            try { sheets = await Task.Run(() => { using var f = File.OpenRead(path); return OdsPlanImporter.ListSheets(f); }); }
+            finally { Mouse.OverrideCursor = null; }
+
+            var weekSheets = sheets.Where(s => s.StartsWith("KW", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (weekSheets.Count == 0) weekSheets = [.. sheets];
+            var current = $"KW {WeekMath.IsoWeek(DateOnly.FromDateTime(DateTime.Today)):00}";
+
+            var picker = new SheetPickerWindow(weekSheets, current) { Owner = owner };
+            if (picker.ShowDialog() != true) return;
+
+            var plans = new List<ImportedPlan>();
+            var failed = new List<string>();
+            Mouse.OverrideCursor = Cursors.Wait;
+            try
+            {
+                foreach (var sheet in picker.Selected)
+                {
+                    try { plans.Add(await Task.Run(() => { using var f = File.OpenRead(path); return OdsPlanImporter.Read(f, sheet); })); }
+                    catch (InvalidDataException ex) { failed.Add($"{sheet}: {ex.Message}"); }
+                }
+            }
+            finally { Mouse.OverrideCursor = null; }
+
+            if (plans.Count == 0)
+            {
+                MessageBox.Show(owner, "Keine importierbaren Wochen gefunden.\n" + string.Join("\n", failed), "Import", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var first = plans[0];
+            var warnings = plans.Sum(p => p.Warnings.Count);
+            var ask = MessageBox.Show(owner,
+                $"{plans.Count} Woche(n): {string.Join(", ", plans.Select(p => $"{p.Sheet} ({p.Monday:dd.MM.yyyy})"))}\n" +
+                $"{first.Employees.Count} Mitarbeiter in {first.Employees.Select(x => x.Department).Distinct().Count()} Abteilungen.\n\n" +
+                "Vorhandene Mitarbeiter (gleicher Name) werden aktualisiert, die Einträge dieser Wochen überschrieben.\nImportieren?" +
+                (warnings > 0 ? $"\n\nHinweise: {warnings} Felder nicht erkannt." : "") +
+                (failed.Count > 0 ? $"\n\nÜbersprungen: {string.Join(", ", failed)}" : ""),
+                "Import", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (ask != MessageBoxResult.Yes) return;
+
+            foreach (var plan in plans) await import.ImportAsync(plan);
+            Imported?.Invoke(first.Monday);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(owner, "Import fehlgeschlagen:\n" + ex.Message, "Import", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+}

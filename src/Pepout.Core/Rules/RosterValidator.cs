@@ -21,9 +21,10 @@ public class RosterValidator(TimeSpan? minRest = null, TimeSpan? maxShift = null
             for (var i = 0; i < ordered.Count; i++)
             {
                 var cur = ordered[i];
-                if (cur.ToEntry().Span > _maxShift)
+                // ArbZG §3: höchstens 10 Stunden Arbeitszeit – Pausen zählen nicht dazu.
+                if (cur.ToEntry().NetHours > _maxShift.TotalHours)
                     result.Add(new(cur.EmployeeId, cur.Date, Severity.Error,
-                        $"Schicht länger als {_maxShift.TotalHours:0.#} h."));
+                        $"Arbeitszeit länger als {_maxShift.TotalHours:0.#} h."));
 
                 if (i == 0) continue;
                 var prev = ordered[i - 1];
