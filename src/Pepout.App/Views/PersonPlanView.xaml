@@ -25,6 +25,7 @@
 
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <ui:Button Content="Drucken (A4)" Icon="{ui:SymbolIcon Print24}" Command="{Binding PrintCommand}" Margin="0,0,12,0" ToolTip="Zeitraum auf A4 quer drucken" />
         <RadioButton Style="{StaticResource PillRadio}" GroupName="PersonWeeks" Content="4 Wochen" Command="{Binding SetCountCommand}" CommandParameter="4"
                      IsChecked="{Binding WeekCount, Mode=OneWay, Converter={StaticResource IntEquals}, ConverterParameter=4}" />
         <RadioButton Style="{StaticResource PillRadio}" GroupName="PersonWeeks" Content="6 Wochen" Command="{Binding SetCountCommand}" CommandParameter="6"

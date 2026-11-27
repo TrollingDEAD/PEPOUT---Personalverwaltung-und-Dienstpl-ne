@@ -8,11 +8,11 @@ namespace Pepout.App.Services;
 /// <summary>Druck auf A3 quer; der Inhalt wird auf die bedruckbare Fläche skaliert.</summary>
 public class PrintService
 {
-    public bool Print(Func<UIElement> createContent, string title)
+    public bool Print(Func<UIElement> createContent, string title, PageMediaSizeName paper = PageMediaSizeName.ISOA3, PageOrientation orientation = PageOrientation.Landscape)
     {
         var dlg = new PrintDialog();
-        dlg.PrintTicket.PageMediaSize = new PageMediaSize(PageMediaSizeName.ISOA3);
-        dlg.PrintTicket.PageOrientation = PageOrientation.Landscape;
+        dlg.PrintTicket.PageMediaSize = new PageMediaSize(paper);
+        dlg.PrintTicket.PageOrientation = orientation;
         if (dlg.ShowDialog() != true) return false;
 
         var area = new Size(dlg.PrintableAreaWidth, dlg.PrintableAreaHeight);

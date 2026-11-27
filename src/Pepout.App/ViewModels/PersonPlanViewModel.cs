@@ -32,7 +32,7 @@ public class PersonWeek(DateOnly monday, PersonDay[] days, string sumText, strin
 }
 
 /// <summary>Einzelplan: der Dienstplan einer Person über mehrere Wochen, zum Besprechen und Abstimmen.</summary>
-public partial class PersonPlanViewModel(WeekRepository weeks, BranchContext branch, PlanViewModel plan) : ObservableObject, IPage
+public partial class PersonPlanViewModel(WeekRepository weeks, BranchContext branch, PlanViewModel plan, Services.PrintService printer) : ObservableObject, IPage
 {
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
 
@@ -67,6 +67,15 @@ public partial class PersonPlanViewModel(WeekRepository weeks, BranchContext bra
     }
 
     public event Action? OpenPlanRequested;
+
+    /// <summary>Druckt den angezeigten Zeitraum auf A4 quer, z. B. für ein Mitarbeitergespräch.</summary>
+    [RelayCommand]
+    private void Print()
+    {
+        if (SelectedEmployee is null || Weeks.Count == 0) return;
+        printer.Print(() => Views.PersonPlanPrint.Build(this), $"Einzelplan {SelectedEmployee.DisplayName}",
+            System.Printing.PageMediaSizeName.ISOA4, System.Printing.PageOrientation.Landscape);
+    }
 
     public async Task OnShownAsync()
     {
