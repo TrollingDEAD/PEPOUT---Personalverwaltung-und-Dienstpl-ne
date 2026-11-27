@@ -1,118 +1,429 @@
 <UserControl x:Class="Pepout.App.Views.SettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="24,12,24,24" MaxWidth="1200" HorizontalAlignment="Left">
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:vm="clr-namespace:Pepout.App.ViewModels">
+  <UserControl.Resources>
+    <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+    <Style x:Key="CardTitle" TargetType="TextBlock" BasedOn="{StaticResource SectionHeader}">
+      <Setter Property="FontSize" Value="15" />
+    </Style>
+    <Style x:Key="CardNote" TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="Margin" Value="0,3,0,12" />
+    </Style>
+    <Style x:Key="SettingsCard" TargetType="Border" BasedOn="{StaticResource Card}">
+      <Setter Property="Padding" Value="20" />
+      <Setter Property="Margin" Value="0,0,0,12" />
+    </Style>
+  </UserControl.Resources>
+
+  <DockPanel Margin="20,6,20,12">
+
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
       <TextBlock Text="Einstellungen" FontSize="26" FontWeight="SemiBold" />
-      <TextBlock Text="{Binding Message}" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,8" TextWrapping="Wrap" />
+      <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,0"
+                 Text="{Binding CurrentBranchName, StringFormat='Regeln und Daten der Filiale „{0}“. Jede Filiale hat ihre eigenen Regeln.'}" />
+    </StackPanel>
 
+    <!-- Bereich | Speichern-Leiste -->
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                  Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibility}}">
+        <Border CornerRadius="14" Padding="12,5" Background="#33E3A33B" Margin="0,0,12,0">
+          <StackPanel Orientation="Horizontal">
+            <Ellipse Width="9" Height="9" Fill="{StaticResource WarningBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+            <TextBlock Text="Ungespeicherte Änderungen" FontSize="12.5" />
+          </StackPanel>
+        </Border>
+        <ui:Button Content="Verwerfen" Command="{Binding DiscardCommand}" Margin="0,0,8,0" />
+        <ui:Button Content="Speichern" Icon="{ui:SymbolIcon Save24}" Appearance="Primary" Command="{Binding SaveCommand}" />
+      </StackPanel>
+
+      <StackPanel Orientation="Horizontal">
+        <RadioButton Style="{StaticResource PillRadio}" GroupName="SetTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=0}">
+          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="Building24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Betrieb" /></StackPanel>
+        </RadioButton>
+        <RadioButton Style="{StaticResource PillRadio}" GroupName="SetTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=1}">
+          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="ShieldTask24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Regeln" /></StackPanel>
+        </RadioButton>
+        <RadioButton Style="{StaticResource PillRadio}" GroupName="SetTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=2}">
+          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="Clock24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Schichten" /></StackPanel>
+        </RadioButton>
+        <RadioButton Style="{StaticResource PillRadio}" GroupName="SetTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=3}">
+          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="BuildingShop24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Filialen" /></StackPanel>
+        </RadioButton>
+        <RadioButton Style="{StaticResource PillRadio}" GroupName="SetTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=4}">
+          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="DatabaseArrowDown20" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Daten &amp; Update" /></StackPanel>
+        </RadioButton>
+      </StackPanel>
+    </DockPanel>
+
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="2,0,0,8"
+               Visibility="{Binding Message.Length, Converter={StaticResource CountToVisibility}}" />
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
       <Grid>
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" MinWidth="420" />
-          <ColumnDefinition Width="*" MinWidth="360" />
-        </Grid.ColumnDefinitions>
 
-        <!-- Regeln der aktuellen Filiale -->
-        <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,12,0" Padding="18">
+        <!-- ============================================================ 0 Betrieb -->
+        <StackPanel MaxWidth="1180" HorizontalAlignment="Left" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=0}">
+          <Border Style="{StaticResource SettingsCard}">
+            <StackPanel>
+              <TextBlock Text="Öffnungszeit" Style="{StaticResource CardTitle}" />
+              <TextBlock Style="{StaticResource CardNote}" Text="Daraus entstehen die Halbstunden-Zeitachsen in Wochenplan, Tagesansicht und Besetzungsprüfung." />
+              <StackPanel Orientation="Horizontal">
+                <StackPanel Margin="0,0,16,0">
+                  <TextBlock Text="Öffnet um" Style="{StaticResource FieldLabel}" />
+                  <ComboBox ItemsSource="{x:Static vm:SettingsViewModel.TimeOptions}" IsEditable="True" Text="{Binding OpenFrom, UpdateSourceTrigger=LostFocus}" Width="120" />
+                </StackPanel>
+                <StackPanel>
+                  <TextBlock Text="Schließt um" Style="{StaticResource FieldLabel}" />
+                  <ComboBox ItemsSource="{x:Static vm:SettingsViewModel.TimeOptions}" IsEditable="True" Text="{Binding OpenTo, UpdateSourceTrigger=LostFocus}" Width="120" />
+                </StackPanel>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource SettingsCard}">
+            <StackPanel>
+              <TextBlock Text="Verkaufstage und Mindestbesetzung" Style="{StaticResource CardTitle}" />
+              <TextBlock Style="{StaticResource CardNote}"
+                         Text="Wie viele Verkaufskräfte müssen je Halbstunde mindestens da sein? Daran misst der Wochen-Check. Urlaubstage zählen nur an Verkaufstagen. Ruhetage einfach abwählen." />
+              <ItemsControl ItemsSource="{Binding Days}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border CornerRadius="8" Padding="14,12" Margin="0,0,8,0" Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
+                        <CheckBox Content="Verkaufstag" IsChecked="{Binding SalesDay}" Margin="0,0,0,10" />
+                        <TextBlock Text="Mindestbesetzung" Style="{StaticResource FieldLabel}" />
+                        <ui:NumberBox Value="{Binding MinStaff, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Minimum="0" Maximum="60" SmallChange="1"
+                                      SpinButtonPlacementMode="Inline" IsEnabled="{Binding SalesDay}" MaxDecimalPlaces="0" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource SettingsCard}">
+            <StackPanel>
+              <TextBlock Text="Feiertage" Style="{StaticResource CardTitle}" />
+              <TextBlock Style="{StaticResource CardNote}" Text="Gesetzliche Feiertage des Bundeslandes werden automatisch berechnet – Ostern, Pfingsten und Co. inklusive." />
+              <StackPanel Margin="0,0,0,12">
+                <TextBlock Text="Bundesland" Style="{StaticResource FieldLabel}" />
+                <ComboBox ItemsSource="{Binding States}" DisplayMemberPath="Value" SelectedValuePath="Key" SelectedValue="{Binding State}" Width="260" HorizontalAlignment="Left" />
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding HolidayChips}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border CornerRadius="12" Padding="10,3" Margin="0,0,6,6" Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                      <TextBlock Text="{Binding}" FontSize="12" />
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- ============================================================ 1 Regeln -->
+        <Grid MaxWidth="1180" HorizontalAlignment="Left" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=1}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+
+          <StackPanel Grid.Column="0">
+            <Border Style="{StaticResource SettingsCard}">
+              <StackPanel>
+                <TextBlock Text="Schichtarten" Style="{StaticResource CardTitle}" />
+                <TextBlock Style="{StaticResource CardNote}"
+                           Text="Daran erkennt PEPOUT Früh, Spät und Mittel – für Farben, Zählung und Fairness. Durch zählt in Früh und Spät." />
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                  <StackPanel Margin="0,0,16,0">
+                    <TextBlock Text="Früh = Beginn vor" Style="{StaticResource FieldLabel}" />
+                    <ComboBox ItemsSource="{x:Static vm:SettingsViewModel.TimeOptions}" IsEditable="True" Text="{Binding EarlyBefore, UpdateSourceTrigger=LostFocus}" Width="120" />
+                  </StackPanel>
+                  <StackPanel>
+                    <TextBlock Text="Spät = Ende ab" Style="{StaticResource FieldLabel}" />
+                    <ComboBox ItemsSource="{x:Static vm:SettingsViewModel.TimeOptions}" IsEditable="True" Text="{Binding LateFrom, UpdateSourceTrigger=LostFocus}" Width="120" />
+                  </StackPanel>
+                </StackPanel>
+                <TextBlock Text="So wirkt das auf deine Schichtvorlagen" Style="{StaticResource FieldLabel}" />
+                <ItemsControl ItemsSource="{Binding Shifts}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <DockPanel Margin="0,2">
+                        <Border DockPanel.Dock="Right" CornerRadius="9" Padding="10,1" Background="{Binding ClassBrush}">
+                          <TextBlock Text="{Binding ClassText}" FontSize="12" />
+                        </Border>
+                        <TextBlock>
+                          <Run Text="{Binding Name}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Start}" /><Run Text="–" /><Run Text="{Binding End}" />
+                        </TextBlock>
+                      </DockPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource SettingsCard}">
+              <StackPanel>
+                <TextBlock Text="Kasse und Abschluss" Style="{StaticResource CardTitle}" />
+                <TextBlock Style="{StaticResource CardNote}"
+                           Text="Welche Fähigkeiten braucht die Kasse und der Kassenabschluss bei Ladenschluss? Leer lassen, wenn nicht geprüft werden soll. Die Fähigkeiten pflegst du unter „Fähigkeiten“." />
+                <StackPanel Margin="0,0,0,10">
+                  <TextBlock Text="Fähigkeit für die Kasse" Style="{StaticResource FieldLabel}" />
+                  <ComboBox ItemsSource="{Binding SkillNames}" IsEditable="True" Text="{Binding CashSkill, UpdateSourceTrigger=LostFocus}" Width="280" HorizontalAlignment="Left" />
+                </StackPanel>
+                <StackPanel>
+                  <TextBlock Text="Fähigkeit für den Kassenabschluss" Style="{StaticResource FieldLabel}" />
+                  <ComboBox ItemsSource="{Binding SkillNames}" IsEditable="True" Text="{Binding CloseSkill, UpdateSourceTrigger=LostFocus}" Width="280" HorizontalAlignment="Left" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <StackPanel Grid.Column="2">
+            <Border Style="{StaticResource SettingsCard}">
+              <StackPanel>
+                <TextBlock Text="Urlaub" Style="{StaticResource CardTitle}" />
+                <TextBlock Style="{StaticResource CardNote}" Text="Wie viele Personen dürfen gleichzeitig im Urlaub sein? Darüber warnen Wochen-Check, Planung und Antragsprüfung." />
+                <TextBlock Text="Gleichzeitig im Urlaub höchstens" Style="{StaticResource FieldLabel}" />
+                <ui:NumberBox Value="{Binding MaxVacation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Minimum="0" Maximum="60" SmallChange="1" SpinButtonPlacementMode="Inline" MaxDecimalPlaces="0" Width="160" HorizontalAlignment="Left" />
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource SettingsCard}">
+              <StackPanel>
+                <TextBlock Text="Stunden und Konto" Style="{StaticResource CardTitle}" />
+                <TextBlock Style="{StaticResource CardNote}" Text="Ab welcher Abweichung vom Soll warnt PEPOUT – in der Woche und im Jahreskonto?" />
+                <TextBlock Text="Wochenabweichung ab (Std)" Style="{StaticResource FieldLabel}" />
+                <ui:NumberBox Value="{Binding WeekDiff, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Minimum="0" Maximum="40" SmallChange="0.5" SpinButtonPlacementMode="Inline" MaxDecimalPlaces="1" Width="160" HorizontalAlignment="Left" Margin="0,0,0,10" />
+                <StackPanel Orientation="Horizontal">
+                  <StackPanel Margin="0,0,16,0">
+                    <TextBlock Text="Konto-Warnung ab (Std)" Style="{StaticResource FieldLabel}" />
+                    <ui:NumberBox Value="{Binding AccountWarn, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Minimum="0" Maximum="500" SmallChange="1" SpinButtonPlacementMode="Inline" MaxDecimalPlaces="1" Width="160" />
+                  </StackPanel>
+                  <StackPanel>
+                    <TextBlock Text="Konto-Alarm ab (Std)" Style="{StaticResource FieldLabel}" />
+                    <ui:NumberBox Value="{Binding AccountAlert, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Minimum="0" Maximum="500" SmallChange="1" SpinButtonPlacementMode="Inline" MaxDecimalPlaces="1" Width="160" />
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource SettingsCard}">
+              <StackPanel>
+                <TextBlock Text="Sonntagsruhe" Style="{StaticResource CardTitle}" />
+                <TextBlock Style="{StaticResource CardNote}" Text="Gesetzlich (ArbZG §11) müssen mindestens 15 Sonntage im Jahr frei sein. Die Auswertung überwacht das." />
+                <TextBlock Text="Freie Sonntage im Jahr mindestens" Style="{StaticResource FieldLabel}" />
+                <ui:NumberBox Value="{Binding MinFreeSundays, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Minimum="0" Maximum="52" SmallChange="1" SpinButtonPlacementMode="Inline" MaxDecimalPlaces="0" Width="160" HorizontalAlignment="Left" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Grid>
+
+        <!-- ============================================================ 2 Schichten -->
+        <Border Style="{StaticResource SettingsCard}" Padding="0" MaxWidth="1100" HorizontalAlignment="Left" VerticalAlignment="Top"
+                Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=2}">
           <StackPanel>
-            <TextBlock Text="{Binding CurrentBranchName, StringFormat='Regeln für {0}'}" Style="{StaticResource SectionHeader}" />
-            <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,14"
-                       Text="Diese Werte steuern Wochen-Check, Besetzungsübersicht und Farben. Jede Filiale hat ihre eigenen." />
+            <DockPanel Margin="20,18,20,0">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <ui:Button Content="Schicht hinzufügen" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddShiftCommand}" Margin="0,0,8,0" />
+                <ui:Button Content="Speichern" Icon="{ui:SymbolIcon Save24}" Appearance="Primary" Command="{Binding SaveShiftsCommand}" />
+              </StackPanel>
+              <TextBlock Text="Schichtvorlagen" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock Style="{StaticResource CardNote}" Margin="20,3,20,12"
+                       Text="Das Kürzel tippst du im Wochenplan statt der Uhrzeit, z. B. „1“ für Früh. Ohne Pausenangabe gilt die gesetzliche Pause." />
 
-            <TextBlock Text="Öffnungszeit" FontWeight="SemiBold" Margin="0,0,0,6" />
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-              <ui:TextBox Text="{Binding OpenFrom, UpdateSourceTrigger=LostFocus}" Width="90" PlaceholderText="09:30" />
-              <TextBlock Text="bis" VerticalAlignment="Center" Margin="10,0" />
-              <ui:TextBox Text="{Binding OpenTo, UpdateSourceTrigger=LostFocus}" Width="90" PlaceholderText="20:00" />
-            </StackPanel>
-
-            <TextBlock Text="Schichtarten" FontWeight="SemiBold" Margin="0,0,0,6" />
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-              <TextBlock Text="Früh = Beginn vor" VerticalAlignment="Center" Margin="0,0,10,0" />
-              <ui:TextBox Text="{Binding EarlyBefore, UpdateSourceTrigger=LostFocus}" Width="90" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,6,0,2">
-              <TextBlock Text="Spät = Ende ab" VerticalAlignment="Center" Margin="0,0,10,0" Width="104" />
-              <ui:TextBox Text="{Binding LateFrom, UpdateSourceTrigger=LostFocus}" Width="90" />
-            </StackPanel>
-            <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,14" Text="Alles dazwischen gilt als Mittel." />
-
-            <TextBlock Text="Mindestbesetzung (Verkauf, je Halbstunde)" FontWeight="SemiBold" Margin="0,0,0,6" />
-            <ItemsControl ItemsSource="{Binding MinStaff}" Margin="0,0,0,2">
+            <Grid Margin="20,0,20,6">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="210" /><ColumnDefinition Width="90" /><ColumnDefinition Width="120" /><ColumnDefinition Width="120" /><ColumnDefinition Width="140" /><ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="Name" Style="{StaticResource FieldLabel}" />
+              <TextBlock Grid.Column="1" Text="Kürzel" Style="{StaticResource FieldLabel}" />
+              <TextBlock Grid.Column="2" Text="Beginn" Style="{StaticResource FieldLabel}" />
+              <TextBlock Grid.Column="3" Text="Ende" Style="{StaticResource FieldLabel}" />
+              <TextBlock Grid.Column="4" Text="Pause (Min)" Style="{StaticResource FieldLabel}" />
+              <TextBlock Grid.Column="5" Text="Gilt als" Style="{StaticResource FieldLabel}" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Shifts}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <StackPanel Orientation="Horizontal" Margin="0,2">
-                    <TextBlock Text="{Binding Day}" Width="104" VerticalAlignment="Center" />
-                    <ui:TextBox Text="{Binding Value, UpdateSourceTrigger=LostFocus}" Width="70" Margin="0,0,12,0" />
-                    <CheckBox Content="Verkaufstag" IsChecked="{Binding SalesDay}" ToolTip="Urlaubstage zählen nur an Verkaufstagen (ohne Feiertage)." />
-                  </StackPanel>
+                  <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Padding="20,10">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="210" /><ColumnDefinition Width="90" /><ColumnDefinition Width="120" /><ColumnDefinition Width="120" /><ColumnDefinition Width="140" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <ui:TextBox Grid.Column="0" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0" />
+                      <ui:TextBox Grid.Column="1" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0" />
+                      <ComboBox Grid.Column="2" ItemsSource="{x:Static vm:SettingsViewModel.TimeOptions}" IsEditable="True" Text="{Binding Start, UpdateSourceTrigger=LostFocus}" Margin="0,0,10,0" />
+                      <ComboBox Grid.Column="3" ItemsSource="{x:Static vm:SettingsViewModel.TimeOptions}" IsEditable="True" Text="{Binding End, UpdateSourceTrigger=LostFocus}" Margin="0,0,10,0" />
+                      <ui:NumberBox Grid.Column="4" Value="{Binding BreakMinutes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Minimum="0" Maximum="180" SmallChange="5"
+                                    SpinButtonPlacementMode="Inline" MaxDecimalPlaces="0" Margin="0,0,10,0" />
+                      <Border Grid.Column="5" CornerRadius="10" Padding="12,3" Background="{Binding ClassBrush}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding ClassText}" FontSize="12.5" />
+                      </Border>
+                      <ui:Button Grid.Column="6" Icon="{ui:SymbolIcon Delete24}" Appearance="Transparent" ToolTip="Schicht löschen"
+                                 Command="{Binding DataContext.DeleteShiftCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                    </Grid>
+                  </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,14" Text="0 = Ruhetag, wird nicht geprüft." />
-
-            <TextBlock Text="Urlaub und Soll" FontWeight="SemiBold" Margin="0,0,0,6" />
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-              <TextBlock Text="Gleichzeitig im Urlaub höchstens" VerticalAlignment="Center" Margin="0,0,10,0" />
-              <ui:TextBox Text="{Binding MaxVacation, UpdateSourceTrigger=LostFocus}" Width="70" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
-              <TextBlock Text="Warnung ab Abweichung vom Soll (Std)" VerticalAlignment="Center" Margin="0,0,10,0" />
-              <ui:TextBox Text="{Binding WeekDiff, UpdateSourceTrigger=LostFocus}" Width="70" />
-            </StackPanel>
-
-            <TextBlock Text="Feiertage" FontWeight="SemiBold" Margin="0,0,0,6" />
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-              <TextBlock Text="Bundesland" VerticalAlignment="Center" Margin="0,0,10,0" />
-              <ComboBox ItemsSource="{Binding States}" DisplayMemberPath="Value" SelectedValuePath="Key" SelectedValue="{Binding State}" Width="230" />
-            </StackPanel>
-
-            <TextBlock Text="Kasse und Abschluss" FontWeight="SemiBold" Margin="0,0,0,6" />
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-              <TextBlock Text="Fähigkeit für die Kasse" VerticalAlignment="Center" Margin="0,0,10,0" Width="190" />
-              <ui:TextBox Text="{Binding CashSkill, UpdateSourceTrigger=LostFocus}" Width="180" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-              <TextBlock Text="Fähigkeit für den Abschluss" VerticalAlignment="Center" Margin="0,0,10,0" Width="190" />
-              <ui:TextBox Text="{Binding CloseSkill, UpdateSourceTrigger=LostFocus}" Width="180" />
-            </StackPanel>
-            <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,14" Text="Namen wie unter Fähigkeiten. Leer = keine Prüfung." />
-
-            <TextBlock Text="Stundenkonto und Sonntage" FontWeight="SemiBold" Margin="0,0,0,6" />
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-              <TextBlock Text="Konto-Warnung ab (Std)" VerticalAlignment="Center" Margin="0,0,10,0" Width="190" />
-              <ui:TextBox Text="{Binding AccountWarn, UpdateSourceTrigger=LostFocus}" Width="70" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-              <TextBlock Text="Konto-Alarm ab (Std)" VerticalAlignment="Center" Margin="0,0,10,0" Width="190" />
-              <ui:TextBox Text="{Binding AccountAlert, UpdateSourceTrigger=LostFocus}" Width="70" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
-              <TextBlock Text="Freie Sonntage im Jahr mindestens" VerticalAlignment="Center" Margin="0,0,10,0" Width="190" TextWrapping="Wrap" />
-              <ui:TextBox Text="{Binding MinFreeSundays, UpdateSourceTrigger=LostFocus}" Width="70" />
-            </StackPanel>
-
-            <ui:Button Content="Speichern" Icon="{ui:SymbolIcon Save24}" Appearance="Primary" Command="{Binding SaveCommand}" HorizontalAlignment="Left" />
+            <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Padding="20,12">
+              <TextBlock Style="{StaticResource CaptionText}" FontSize="11.5"
+                         Text="Sonderfälle wie „Durch“ (09:30–20:00 mit gesetzlicher Pause) und die Status u, k, frei, s, sem sind fest eingebaut und brauchen keine Vorlage." />
+            </Border>
           </StackPanel>
         </Border>
 
-        <!-- Filialen -->
-        <Border Grid.Column="1" Style="{StaticResource Card}" Padding="18" VerticalAlignment="Top">
-          <StackPanel>
-            <TextBlock Text="Filialen" Style="{StaticResource SectionHeader}" />
-            <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,12"
-                       Text="Jede Filiale hat eigene Mitarbeiter, Abteilungen, Pläne und Regeln. Gewechselt wird oben links." />
-            <ListBox ItemsSource="{Binding Branches}" SelectedItem="{Binding SelectedBranch}" DisplayMemberPath="Name" MinHeight="90" MaxHeight="220" Margin="0,0,0,12" />
-            <ui:TextBox Text="{Binding BranchName, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Name der Filiale" Margin="0,0,0,8" />
-            <StackPanel Orientation="Horizontal">
-              <ui:Button Content="Neu anlegen" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddBranchCommand}" Margin="0,0,8,0" />
-              <ui:Button Content="Umbenennen" Command="{Binding RenameBranchCommand}" Margin="0,0,8,0" />
-              <ui:Button Content="Löschen" Icon="{ui:SymbolIcon Delete24}" Command="{Binding DeleteBranchCommand}" />
+        <!-- ============================================================ 3 Filialen -->
+        <Grid MaxWidth="1100" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=3}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="380" /></Grid.ColumnDefinitions>
+
+          <Border Grid.Column="0" Style="{StaticResource SettingsCard}" Padding="0" VerticalAlignment="Top">
+            <StackPanel>
+              <TextBlock Text="Deine Filialen" Style="{StaticResource CardTitle}" Margin="20,18,20,0" />
+              <TextBlock Style="{StaticResource CardNote}" Margin="20,3,20,10"
+                         Text="Jede Filiale hat eigene Mitarbeiter, Abteilungen, Pläne und Regeln. Gewechselt wird oben links." />
+              <ListBox ItemsSource="{Binding BranchItems}" SelectedItem="{Binding SelectedBranch}" Background="Transparent" BorderThickness="0" Margin="10,0,10,12">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <DockPanel Margin="4,6">
+                      <Border DockPanel.Dock="Left" Width="38" Height="38" CornerRadius="10" Background="{DynamicResource ControlFillColorTertiaryBrush}" Margin="0,0,14,0">
+                        <ui:SymbolIcon Symbol="BuildingShop24" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Border>
+                      <Border DockPanel.Dock="Right" CornerRadius="10" Padding="10,2" Background="#334CB86A" VerticalAlignment="Center"
+                              Visibility="{Binding IsCurrent, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="aktuell" FontSize="12" />
+                      </Border>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Sub}" Style="{StaticResource CaptionText}" FontSize="11.5" />
+                      </StackPanel>
+                    </DockPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
             </StackPanel>
+          </Border>
+
+          <Border Grid.Column="2" Style="{StaticResource SettingsCard}" VerticalAlignment="Top">
+            <StackPanel>
+              <TextBlock Text="Filiale verwalten" Style="{StaticResource CardTitle}" />
+              <TextBlock Style="{StaticResource CardNote}" Text="Neue Filialen starten mit neutralen Abteilungen, Schichten und Regeln." />
+              <ui:TextBox Text="{Binding BranchName, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Name der Filiale" Margin="0,0,0,10" />
+              <ui:Button Content="Neue Filiale anlegen" Icon="{ui:SymbolIcon Add24}" Appearance="Primary" HorizontalAlignment="Stretch" Command="{Binding AddBranchCommand}" Margin="0,0,0,8" />
+              <ui:Button Content="Gewählte umbenennen" Icon="{ui:SymbolIcon Edit24}" HorizontalAlignment="Stretch" Command="{Binding RenameBranchCommand}" Margin="0,0,0,8" />
+              <ui:Button Content="Gewählte löschen" Icon="{ui:SymbolIcon Delete24}" HorizontalAlignment="Stretch" Command="{Binding DeleteBranchCommand}" />
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <!-- ============================================================ 4 Daten & Update -->
+        <Grid MaxWidth="1180" HorizontalAlignment="Left" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=4}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+
+          <StackPanel Grid.Column="0">
+            <Border Style="{StaticResource SettingsCard}">
+              <StackPanel>
+                <TextBlock Text="Darstellung" Style="{StaticResource CardTitle}" />
+                <TextBlock Style="{StaticResource CardNote}" Text="Gilt sofort und wird gemerkt. Auch über die Symbole oben rechts in der Titelleiste erreichbar." />
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                  <RadioButton Style="{StaticResource PillRadio}" GroupName="Theme" Content="Dunkel" IsChecked="{Binding ThemeIndex, Converter={StaticResource IntEquals}, ConverterParameter=0}" />
+                  <RadioButton Style="{StaticResource PillRadio}" GroupName="Theme" Content="Hell" IsChecked="{Binding ThemeIndex, Converter={StaticResource IntEquals}, ConverterParameter=1}" />
+                </StackPanel>
+                <TextBlock Text="Akzentfarbe" Style="{StaticResource FieldLabel}" />
+                <ItemsControl ItemsSource="{Binding Accents}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Button Margin="0,0,8,0" Padding="0" Width="34" Height="34" Cursor="Hand" BorderThickness="0" Background="Transparent"
+                              Command="{Binding DataContext.SetAccentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Hex}">
+                        <Grid>
+                          <Ellipse Width="26" Height="26" Fill="{Binding Brush}" />
+                          <Ellipse Width="32" Height="32" StrokeThickness="2" Stroke="{DynamicResource TextFillColorPrimaryBrush}">
+                            <Ellipse.Style>
+                              <Style TargetType="Ellipse">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </Ellipse.Style>
+                          </Ellipse>
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource SettingsCard}">
+              <StackPanel>
+                <TextBlock Text="Update" Style="{StaticResource CardTitle}" />
+                <TextBlock Text="{Binding Version}" Margin="0,4,0,2" FontWeight="SemiBold" />
+                <TextBlock Style="{StaticResource CardNote}" Text="PEPOUT holt neue Versionen aus den GitHub-Releases. Deine Daten bleiben bei einem Update unberührt." />
+                <TextBlock Text="{Binding UpdateStatus}" Margin="0,0,0,10" TextWrapping="Wrap" Visibility="{Binding UpdateStatus.Length, Converter={StaticResource CountToVisibility}}" />
+                <StackPanel Orientation="Horizontal">
+                  <ui:Button Content="Nach Updates suchen" Icon="{ui:SymbolIcon ArrowSync24}" Command="{Binding CheckUpdateCommand}" Margin="0,0,8,0" />
+                  <ui:Button Content="Jetzt installieren" Icon="{ui:SymbolIcon ArrowDownload24}" Appearance="Primary" Command="{Binding InstallUpdateCommand}"
+                             Visibility="{Binding UpdateAvailable, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
           </StackPanel>
-        </Border>
+
+          <StackPanel Grid.Column="2">
+            <Border Style="{StaticResource SettingsCard}">
+              <StackPanel>
+                <TextBlock Text="Daten und Sicherung" Style="{StaticResource CardTitle}" />
+                <TextBlock Style="{StaticResource CardNote}"
+                           Text="Alle Daten liegen lokal in einer SQLite-Datei. Beim Start sichert PEPOUT sie täglich automatisch, die letzten 14 bleiben erhalten." />
+                <TextBlock Text="Datenordner" Style="{StaticResource FieldLabel}" />
+                <TextBox Text="{Binding DataPath, Mode=OneWay}" IsReadOnly="True" Margin="0,0,0,12" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                  <ui:Button Content="Sicherung jetzt erstellen" Icon="{ui:SymbolIcon DatabaseArrowDown20}" Appearance="Primary" Command="{Binding CreateBackupCommand}" Margin="0,0,8,0" />
+                  <ui:Button Content="Ordner öffnen" Icon="{ui:SymbolIcon Folder24}" Command="{Binding OpenDataFolderCommand}" />
+                </StackPanel>
+                <TextBlock Text="Letzte Sicherungen" Style="{StaticResource FieldLabel}" />
+                <ItemsControl ItemsSource="{Binding Backups}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <DockPanel Margin="0,3">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Info}" Style="{StaticResource CaptionText}" FontSize="11.5" Margin="12,0,0,0" />
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="12.5" />
+                      </DockPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Noch keine Sicherungen." Style="{StaticResource CaptionText}" Visibility="{Binding Backups.Count, Converter={StaticResource ZeroToVisibility}}" />
+                <ui:Button Content="Sicherungsordner öffnen" Appearance="Transparent" Margin="-12,8,0,0" Command="{Binding OpenBackupFolderCommand}" />
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource SettingsCard}">
+              <StackPanel>
+                <TextBlock Text="Über PEPOUT" Style="{StaticResource CardTitle}" />
+                <TextBlock Text="Personalverwaltung und Dienstplan" Margin="0,6,0,2" />
+                <TextBlock Text="© 2026 Maurice Steenborg. Alle Rechte vorbehalten." Style="{StaticResource CaptionText}" Margin="0,0,0,12" />
+                <StackPanel Orientation="Horizontal">
+                  <ui:Button Content="Projekt auf GitHub" Icon="{ui:SymbolIcon Open24}" Command="{Binding OpenRepoCommand}" Margin="0,0,8,0" />
+                  <ui:Button Content="Protokolle öffnen" Icon="{ui:SymbolIcon DocumentText24}" Command="{Binding OpenLogFolderCommand}" ToolTip="Fehlerprotokolle – hilfreich, wenn etwas nicht läuft" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Grid>
       </Grid>
-    </StackPanel>
-  </ScrollViewer>
+    </ScrollViewer>
+  </DockPanel>
 </UserControl>

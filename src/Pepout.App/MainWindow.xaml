@@ -88,18 +88,25 @@
 
         <ListBox ItemsSource="{Binding Source={StaticResource NavSource}}" SelectedItem="{Binding Selected}"
                  Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemContainerStyle>
+            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+              <Setter Property="Padding" Value="8,3" />
+              <Setter Property="MinHeight" Value="0" />
+              <Setter Property="Margin" Value="0,1" />
+            </Style>
+          </ListBox.ItemContainerStyle>
           <ListBox.GroupStyle>
             <GroupStyle>
               <GroupStyle.HeaderTemplate>
                 <DataTemplate>
-                  <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold" Opacity="0.55" Margin="10,14,0,4" />
+                  <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold" Opacity="0.55" Margin="10,10,0,3" />
                 </DataTemplate>
               </GroupStyle.HeaderTemplate>
             </GroupStyle>
           </ListBox.GroupStyle>
           <ListBox.ItemTemplate>
             <DataTemplate>
-              <StackPanel Orientation="Horizontal" Margin="2,5">
+              <StackPanel Orientation="Horizontal" Margin="2,3">
                 <ui:SymbolIcon Symbol="{Binding Symbol}" FontSize="18" Margin="0,0,12,0" />
                 <TextBlock Text="{Binding Title}" VerticalAlignment="Center" FontSize="14" />
               </StackPanel>
