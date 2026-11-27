@@ -1,0 +1,38 @@
+name: Release
+
+# Tag setzen (z. B. v0.2.0) -> Installer + Update-Pakete werden als GitHub Release veröffentlicht.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Version aus Tag
+        shell: bash
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - run: dotnet test -c Release
+      - run: dotnet publish src/Pepout.App -c Release -r win-x64 --self-contained -p:Version=${{ env.VERSION }} -o publish
+
+      - name: Velopack installieren und packen
+        shell: bash
+        run: |
+          dotnet tool install -g vpk
+          vpk download github --repoUrl "${{ github.server_url }}/${{ github.repository }}" --token "${{ secrets.GITHUB_TOKEN }}" || true
+          vpk pack --packId PEPOUT --packVersion "$VERSION" --packDir publish --mainExe Pepout.exe --packTitle "PEPOUT"
+
+      - name: Release veröffentlichen
+        shell: bash
+        run: |
+          vpk upload github --repoUrl "${{ github.server_url }}/${{ github.repository }}" --token "${{ secrets.GITHUB_TOKEN }}" \
+            --publish --releaseName "PEPOUT $VERSION" --tag "${{ github.ref_name }}"

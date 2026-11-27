@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Pepout.App/Pepout.App.csproj" />
+    <Project Path="src/Pepout.Core/Pepout.Core.csproj" />
+    <Project Path="src/Pepout.Data/Pepout.Data.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Pepout.Core.Tests/Pepout.Core.Tests.csproj" />
+  </Folder>
+</Solution>

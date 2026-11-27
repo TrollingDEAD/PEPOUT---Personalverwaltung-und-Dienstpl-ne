@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+Releases/
+TestResults/
+*.db
+*.db-shm
+*.db-wal
+
+referenz/
+*.ods
+*.xlsx

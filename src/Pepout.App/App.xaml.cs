@@ -1,0 +1,79 @@
+﻿using System.IO;
+using System.Windows;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Pepout.App.Services;
+using Pepout.App.ViewModels;
+using Pepout.Data;
+using Serilog;
+
+namespace Pepout.App;
+
+public partial class App : Application
+{
+    private IHost? _host;
+
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        Directory.CreateDirectory(DataPaths.AppData);
+
+        BackupDatabase();
+
+        _host = Host.CreateDefaultBuilder()
+            .UseSerilog((_, cfg) => cfg.WriteTo.File(
+                Path.Combine(DataPaths.Logs, "pepout-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14))
+            .ConfigureServices(s =>
+            {
+                s.AddDbContextFactory<PepoutDbContext>(o => o.UseSqlite($"Data Source={DataPaths.Database}"));
+                s.AddSingleton(UiSettings.Load());
+                s.AddSingleton<UpdateService>();
+                s.AddSingleton<PrintService>();
+                s.AddSingleton<EmployeesViewModel>();
+                s.AddSingleton<PlanViewModel>();
+                s.AddSingleton<MainViewModel>();
+                s.AddSingleton<MainWindow>();
+            })
+            .Build();
+
+        await _host.StartAsync();
+
+        using (var db = await _host.Services.GetRequiredService<IDbContextFactory<PepoutDbContext>>().CreateDbContextAsync())
+            await db.Database.EnsureCreatedAsync(); // TODO: auf EF-Migrations umstellen, sobald das Schema stabil ist
+
+        DispatcherUnhandledException += (_, ex) =>
+        {
+            Log.Error(ex.Exception, "Unbehandelter Fehler");
+            MessageBox.Show(ex.Exception.Message, "PEPOUT – Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+            ex.Handled = true;
+        };
+
+        ThemeService.Apply(_host.Services.GetRequiredService<UiSettings>());
+        _host.Services.GetRequiredService<MainWindow>().Show();
+    }
+
+    /// <summary>Tägliche Kopie der Datenbank (die letzten 14 bleiben erhalten).</summary>
+    private static void BackupDatabase()
+    {
+        try
+        {
+            if (!File.Exists(DataPaths.Database)) return;
+            Directory.CreateDirectory(DataPaths.Backups);
+            var target = Path.Combine(DataPaths.Backups, $"pepout-{DateTime.Today:yyyy-MM-dd}.db");
+            if (!File.Exists(target)) File.Copy(DataPaths.Database, target);
+            foreach (var old in Directory.GetFiles(DataPaths.Backups, "pepout-*.db").OrderDescending().Skip(14))
+                File.Delete(old);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Backup fehlgeschlagen");
+        }
+    }
+
+    protected override async void OnExit(ExitEventArgs e)
+    {
+        if (_host is not null) { await _host.StopAsync(); _host.Dispose(); }
+        base.OnExit(e);
+    }
+}
