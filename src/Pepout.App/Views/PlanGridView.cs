@@ -1,36 +1,31 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using Pepout.App.ViewModels;
+using Pepout.Core.Models;
+using Pepout.Core.Planning;
 
 namespace Pepout.App.Views;
 
 /// <summary>
-/// Wochenraster. Bearbeitungsansicht: volle Breite mit Pause, Std, Σ, Soll, ±, Hinweisen und Besetzung.
+/// Wochenraster. Bearbeitungsansicht: feststehende Kopfzeile mit Besetzung je Tag, einklappbare Abteilungen, Stunden mit Fortschritt.
 /// Druckansicht ("Aushang"): nur Name, Tage und Hinweise – ohne Rechenwerte und Warnungen, immer hell.
 /// </summary>
 public class PlanGridView : UserControl
 {
-    private const double RowH = 28, PrintRowH = 32;
+    /// <summary>Unterhalb dieser Breite wird horizontal gescrollt; darüber dehnen sich die Spalten.</summary>
+    public const double MinContentWidth = 190 + 7 * 136 + 118 + 62 + 120;
+
+    private const double PrintRowH = 32;
 
     public bool IsPrint { get; set; }
 
     private PlanViewModel? _vm;
+    private Border? _headerHost;
     private readonly Dictionary<(int Employee, int Day), TextBox> _boxes = [];
-
-    /// <summary>Springt zur Zelle (Person × Tag); fehlt eine Angabe, wird die erste passende Zelle genommen.</summary>
-    public void FocusEmployeeDay(int? employeeId, DateOnly? date)
-    {
-        var match = _boxes
-            .Where(kv => (employeeId is null || kv.Key.Employee == employeeId) && (date is null || kv.Key.Day == date.Value.DayNumber))
-            .OrderBy(kv => kv.Key.Day).Select(kv => kv.Value).FirstOrDefault();
-        if (match is null) return;
-        match.BringIntoView();
-        match.Focus();
-        match.SelectAll();
-    }
 
     public PlanGridView()
     {
@@ -51,11 +46,28 @@ public class PlanGridView : UserControl
         if (_vm is null) return;
         _vm.RowsRebuilt -= Rebuild;
         _vm.RowsRebuilt += Rebuild;
+        _vm.CoverageChanged -= RebuildHeader;
+        _vm.CoverageChanged += RebuildHeader;
     }
 
     private void Unhook()
     {
-        if (_vm is not null) _vm.RowsRebuilt -= Rebuild;
+        if (_vm is null) return;
+        _vm.RowsRebuilt -= Rebuild;
+        _vm.CoverageChanged -= RebuildHeader;
+    }
+
+    /// <summary>Springt zur Zelle (Person × Tag); fehlt eine Angabe, wird die erste passende Zelle genommen.</summary>
+    public void FocusEmployeeDay(int? employeeId, DateOnly? date)
+    {
+        if (employeeId is { } id && _vm?.EnsureVisible(id) == true) UpdateLayout();
+        var match = _boxes
+            .Where(kv => (employeeId is null || kv.Key.Employee == employeeId) && (date is null || kv.Key.Day == date.Value.DayNumber))
+            .OrderBy(kv => kv.Key.Day).Select(kv => kv.Value).FirstOrDefault();
+        if (match is null) return;
+        match.BringIntoView();
+        match.Focus();
+        match.SelectAll();
     }
 
     /// <summary>Für den Druck: helle Farben unabhängig vom aktuellen Theme.</summary>
@@ -75,126 +87,311 @@ public class PlanGridView : UserControl
         Content = IsPrint ? BuildPosting(_vm) : BuildEditor(_vm);
     }
 
+    private void RebuildHeader()
+    {
+        if (_vm is null || IsPrint || _headerHost is null) return;
+        _headerHost.Child = BuildHeader(_vm);
+    }
+
     // ------------------------------------------------------------------ Bearbeitung
 
-    private Grid BuildEditor(PlanViewModel vm)
+    private const int CDay0 = 1, CSum = 8, CDelta = 9, CNote = 10, ColCount = 11;
+
+    private static void AddColumns(Grid g)
+    {
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.2, GridUnitType.Star), MinWidth = 190 });
+        for (var i = 0; i < 7; i++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.5, GridUnitType.Star), MinWidth = 136 });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(118) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(62) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star), MinWidth = 120 });
+    }
+
+    private UIElement BuildEditor(PlanViewModel vm)
+    {
+        _boxes.Clear();
+        var root = new Grid { SnapsToDevicePixels = true };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        _headerHost = new Border { Child = BuildHeader(vm) };
+        Grid.SetRow(_headerHost, 0);
+        root.Children.Add(_headerHost);
+
+        var scroll = new ScrollViewer
+        {
+            Content = BuildBody(vm), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        };
+        // Kopfzeile genau so breit wie der Inhalt neben der Bildlaufleiste.
+        scroll.ScrollChanged += (_, _) => _headerHost.Margin = new Thickness(0, 0, Math.Max(0, scroll.ActualWidth - scroll.ViewportWidth), 0);
+        Grid.SetRow(scroll, 1);
+        root.Children.Add(scroll);
+        return root;
+    }
+
+    private Grid BuildHeader(PlanViewModel vm)
+    {
+        var cfg = vm.Config;
+        var g = new Grid { SnapsToDevicePixels = true };
+        AddColumns(g);
+
+        var nameHead = Cell(Palette.KeyHeader);
+        nameHead.Child = new StackPanel
+        {
+            Margin = new Thickness(12, 8, 8, 8), VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock { Text = "Mitarbeiter", FontWeight = FontWeights.SemiBold, FontSize = 13 },
+                Muted("Besetzung und Zeiten je Tag →"),
+            },
+        };
+        Put(g, nameHead, 0, 0);
+
+        for (var d = 0; d < 7; d++)
+        {
+            var date = vm.Monday.AddDays(d);
+            var isToday = d == vm.TodayIndex;
+            var closed = !cfg.SalesDays[d];
+            var cell = Cell(Palette.KeyHeader);
+            if (isToday) cell.Background = Palette.AccentTint(0.22);
+
+            string? badge = vm.Holidays.TryGetValue(date, out var holiday) ? holiday : closed ? "Ruhetag" : null;
+            var top = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children =
+                {
+                    new TextBlock { Text = vm.DayName(d), FontWeight = FontWeights.SemiBold, FontSize = 13 },
+                    new TextBlock { Text = "  " + vm.DayDate(d), FontSize = 12, Opacity = 0.65, VerticalAlignment = VerticalAlignment.Bottom },
+                },
+            };
+            if (badge is not null)
+            {
+                cell.Background = Palette.WeekendTint;   // geschlossene Tage und Feiertage leicht abgesetzt
+                if (isToday) cell.Background = Palette.AccentTint(0.22);
+            }
+
+            var bars = new UniformGrid { Rows = 1, Height = 28, Margin = new Thickness(0, 6, 0, 3) };
+            foreach (var b in vm.DayBars.ElementAtOrDefault(d) ?? [])
+            {
+                bars.Children.Add(new Border
+                {
+                    Height = b.Height, Background = b.Fill, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0.6, 0, 0.6, 0),
+                    CornerRadius = new CornerRadius(1.5, 1.5, 0, 0), ToolTip = b.Tip, Opacity = 0.9,
+                });
+            }
+
+            var c = vm.Coverage[d];
+            var nobodyWorks = c.Early + c.Mid + c.Late == 0;
+            // Auf geschlossenen Tagen und Feiertagen ohne Dienst zeigt die Zeile den Grund statt lauter Nullen.
+            var counts = new TextBlock
+            {
+                Text = badge is not null && nobodyWorks
+                    ? badge + (c.Vacation > 0 ? $" · U {c.Vacation}" : "")
+                    : $"F {c.Early} · M {c.Mid} · S {c.Late} · U {c.Vacation}" + (badge is not null ? " ★" : ""),
+                FontSize = 11, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = badge ?? "Anwesend: Früh · Mittel · Spät · Urlaub",
+            };
+
+            cell.Child = new StackPanel { Margin = new Thickness(10, 6, 10, 6), Children = { top, bars, counts } };
+            Put(g, cell, 0, CDay0 + d);
+        }
+
+        Put(g, Label("Σ / Soll", Palette.KeyHeader, bold: true), 0, CSum);
+        Put(g, Label("±", Palette.KeyHeader, bold: true), 0, CDelta);
+        Put(g, Label("Hinweise", Palette.KeyHeader, bold: true, left: true), 0, CNote);
+        return g;
+    }
+
+    private Grid BuildBody(PlanViewModel vm)
     {
         var g = new Grid { SnapsToDevicePixels = true };
-        _boxes.Clear();
+        AddColumns(g);
 
-        // Spalten: Name | 7 × (Schicht, Pause, Std) | Σ Std | Soll | ± | Hinweise
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star), MinWidth = 170 });
-        for (var i = 0; i < 7; i++)
-        {
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.3, GridUnitType.Star), MinWidth = 92 });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
-        }
-        const int cSum = 22, cSoll = 23, cDelta = 24, cNote = 25, cols = 26;
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(54) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(54) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.4, GridUnitType.Star), MinWidth = 170 });
-
-        void NewRow() => g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowH) });
-
-        NewRow(); NewRow(); NewRow();
-        Put(g, Label(vm.Title, Palette.KeyHeader, bold: true, left: true), 0, 0, 3, 1);
-        for (var i = 0; i < 7; i++)
-        {
-            Put(g, Label(vm.DayName(i), Palette.KeyHeader, bold: true), 0, 1 + i * 3, 1, 3);
-            Put(g, Label(vm.DayDate(i), Palette.KeyHeader), 1, 1 + i * 3, 1, 3);
-            Put(g, Label("Schicht", Palette.KeyHeader, small: true), 2, 1 + i * 3);
-            Put(g, Label("Pause", Palette.KeyHeader, small: true), 2, 2 + i * 3);
-            Put(g, Label("Std", Palette.KeyHeader, small: true), 2, 3 + i * 3);
-        }
-        Put(g, Label("Σ Std", Palette.KeyHeader, bold: true), 0, cSum, 3, 1);
-        Put(g, Label("Soll", Palette.KeyHeader, bold: true), 0, cSoll, 3, 1);
-        Put(g, Label("±", Palette.KeyHeader, bold: true), 0, cDelta, 3, 1);
-        Put(g, Label("Hinweise", Palette.KeyHeader, bold: true), 0, cNote, 3, 1);
-        var r = 3;
+        var filter = vm.Filter?.Trim() ?? "";
+        bool Matches(PlanRow r) => filter.Length == 0 || r.Title.Contains(filter, StringComparison.CurrentCultureIgnoreCase);
+        var visibleSections = vm.Rows.Where(r => !r.IsHeader && Matches(r)).Select(r => r.Section).ToHashSet();
+        var rowH = vm.Compact ? 27.0 : 38.0;
+        var today = vm.TodayIndex;
+        var r = 0;
+        var zebra = false;
 
         foreach (var row in vm.Rows)
         {
-            NewRow();
             if (row.IsHeader)
             {
-                Put(g, Label(row.Title, Palette.KeySection, bold: true, left: true), r, 0, 1, cols);
+                if (!visibleSections.Contains(row.Title)) continue;
+                g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(32) });
+                Put(g, SectionRow(vm, row), r, 0, 1, ColCount);
                 r++;
+                zebra = false;
                 continue;
             }
+            if (vm.IsCollapsed(row.Section) || !Matches(row)) continue;
 
-            Put(g, Label(row.Title, Palette.KeyCell, left: true), r, 0);
-            for (var i = 0; i < 7; i++)
-            {
-                var cell = row.Cells[i];
-                Put(g, EditorCell(cell), r, 1 + i * 3);
-                Put(g, BoundLabel(cell, nameof(DayCell.PauseText), cell, tinted: true), r, 2 + i * 3);
-                Put(g, BoundLabel(cell, nameof(DayCell.HoursText), cell, tinted: true), r, 3 + i * 3);
-            }
-            Put(g, BoundLabel(row, nameof(PlanRow.WeekHoursText), null, bold: true), r, cSum);
-            Put(g, Label(row.SollText, Palette.KeyCell), r, cSoll);
-            Put(g, BoundLabel(row, nameof(PlanRow.DeltaText), null), r, cDelta);
-            Put(g, NoteCell(row), r, cNote);
+            g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(rowH) });
+            var tint = zebra ? Palette.Zebra : null;
+
+            Put(g, NameCell(row, vm.Compact, tint), r, 0);
+            for (var d = 0; d < 7; d++) Put(g, DayElement(row.Cells[d], d, today), r, CDay0 + d);
+            Put(g, SumCell(row, vm.Compact, tint), r, CSum);
+            Put(g, DeltaCell(row, tint), r, CDelta);
+            Put(g, NoteCell(row, tint), r, CNote);
             r++;
+            zebra = !zebra;
         }
 
-        // Besetzung je Tag
-        var summary = new (string Label, string Prop)[]
+        if (r == 0)
         {
-            ("Früh VK", nameof(CoverageCell.Early)),
-            ("Mittel VK", nameof(CoverageCell.Mid)),
-            ("Spät VK", nameof(CoverageCell.Late)),
-            ("Im Urlaub", nameof(CoverageCell.Vacation)),
-        };
-        foreach (var (label, prop) in summary)
-        {
-            NewRow();
-            Put(g, Label(label, Palette.KeyHeader, bold: true, left: true), r, 0);
-            for (var i = 0; i < 7; i++)
+            g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(60) });
+            var empty = new TextBlock
             {
-                var b = (Border)Label("", Palette.KeyHeader, bold: true);
-                ((TextBlock)b.Child).SetBinding(TextBlock.TextProperty, new Binding(prop) { Source = vm.Coverage[i] });
-                Put(g, b, r, 1 + i * 3, 1, 3);
-            }
-            r++;
+                Text = vm.Rows.Count == 0 ? "Noch keine Mitarbeiter – unter „Mitarbeiter“ anlegen oder einen Plan importieren." : "Keine Person passt zur Suche.",
+                Opacity = 0.65, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            };
+            Put(g, empty, 0, 0, 1, ColCount);
         }
         return g;
     }
 
-    private static UIElement BoundLabel(object source, string prop, DayCell? tint, bool bold = false, bool tinted = false)
+    private static UIElement SectionRow(PlanViewModel vm, PlanRow row)
+    {
+        var collapsed = vm.IsCollapsed(row.Title);
+        var grid = new Grid { Cursor = Cursors.Hand, Background = Brushes.Transparent };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var bar = new Border { Background = Palette.DeptBrush(row.SectionIndex) };
+        var chevron = new Wpf.Ui.Controls.SymbolIcon
+        {
+            Symbol = collapsed ? Wpf.Ui.Controls.SymbolRegular.ChevronRight24 : Wpf.Ui.Controls.SymbolRegular.ChevronDown24,
+            FontSize = 14, Margin = new Thickness(10, 0, 8, 0), Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center,
+        };
+        var name = new TextBlock { Text = row.Title, FontWeight = FontWeights.SemiBold, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+        var summary = new TextBlock { FontSize = 12, Opacity = 0.7, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
+        summary.SetBinding(TextBlock.TextProperty, new Binding(nameof(PlanRow.Summary)) { Source = row });
+
+        Grid.SetColumn(bar, 0); Grid.SetColumn(chevron, 1); Grid.SetColumn(name, 2); Grid.SetColumn(summary, 3);
+        grid.Children.Add(bar); grid.Children.Add(chevron); grid.Children.Add(name); grid.Children.Add(summary);
+        grid.MouseLeftButtonUp += (_, _) => vm.ToggleSection(row.Title);
+        grid.ToolTip = collapsed ? "Abteilung aufklappen" : "Abteilung einklappen";
+
+        var border = Cell(Palette.KeySection);
+        border.Child = grid;
+        return border;
+    }
+
+    private static UIElement NameCell(PlanRow row, bool compact, Brush? tint)
     {
         var b = Cell(Palette.KeyCell);
-        if (tinted && tint is not null)
-            b.SetBinding(Border.BackgroundProperty, new Binding(nameof(DayCell.Background)) { Source = tint });
-        var tb = new TextBlock
+        if (tint is not null) b.Background = tint;
+
+        var size = compact ? 20.0 : 26.0;
+        var circle = new Border
         {
-            FontSize = 12, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
-            VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+            Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = Palette.DeptBrush(row.SectionIndex),
+            Margin = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = row.Initial, Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = compact ? 10 : 12,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            },
         };
-        tb.SetBinding(TextBlock.TextProperty, new Binding(prop) { Source = source });
-        b.Child = tb;
+
+        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        texts.Children.Add(new TextBlock { Text = row.Title, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
+        if (!compact) texts.Children.Add(Muted(row.SubText));
+
+        var dock = new DockPanel();
+        DockPanel.SetDock(circle, Dock.Left);
+        dock.Children.Add(circle);
+        dock.Children.Add(texts);
+        b.Child = dock;
         return b;
     }
 
-    private UIElement EditorCell(DayCell cell)
+    private UIElement DayElement(DayCell cell, int day, int today)
     {
         var outer = Cell(Palette.KeyCell);
-        var inner = new Border { Margin = new Thickness(1), BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(3) };
+        if (day == today) outer.Background = Palette.AccentTint(0.09);
+        else if (day >= 5) outer.Background = Palette.WeekendTint;
+
+        var inner = new Border { Margin = new Thickness(3), BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(6) };
         inner.SetBinding(Border.BackgroundProperty, new Binding(nameof(DayCell.Background)) { Source = cell });
         inner.SetBinding(Border.BorderBrushProperty, new Binding(nameof(DayCell.Border)) { Source = cell });
-        inner.SetBinding(ToolTipProperty, new Binding(nameof(DayCell.Violation)) { Source = cell });
+        inner.SetBinding(ToolTipProperty, new Binding(nameof(DayCell.Tip)) { Source = cell });
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
+
         var box = Editor(new Binding(nameof(DayCell.Text)) { Source = cell, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.LostFocus }, center: true);
         _boxes[(cell.Row.Employee!.Id, cell.Date.DayNumber)] = box;
-        inner.Child = box;
+        Grid.SetColumn(box, 0);
+
+        var hours = new TextBlock { FontSize = 11, Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, IsHitTestVisible = false };
+        hours.SetBinding(TextBlock.TextProperty, new Binding(nameof(DayCell.HoursText)) { Source = cell });
+        Grid.SetColumn(hours, 1);
+
+        grid.Children.Add(box);
+        grid.Children.Add(hours);
+        inner.Child = grid;
         outer.Child = inner;
         return outer;
     }
 
-    private static UIElement NoteCell(PlanRow row)
+    private static UIElement SumCell(PlanRow row, bool compact, Brush? tint)
     {
         var b = Cell(Palette.KeyCell);
-        b.Child = Editor(new Binding(nameof(PlanRow.Note)) { Source = row, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.LostFocus }, center: false);
+        if (tint is not null) b.Background = tint;
+
+        var text = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        text.SetBinding(TextBlock.TextProperty, new Binding(nameof(PlanRow.SumText)) { Source = row });
+
+        var panel = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(text, 0);
+        panel.Children.Add(text);
+
+        if (!compact && row.Employee!.WeeklyHours > 0)
+        {
+            var bar = new ProgressBar { Height = 4, Margin = new Thickness(14, 4, 14, 0), Minimum = 0, IsHitTestVisible = false };
+            bar.SetBinding(RangeBase.ValueProperty, new Binding(nameof(PlanRow.HoursValue)) { Source = row });
+            bar.SetBinding(RangeBase.MaximumProperty, new Binding(nameof(PlanRow.SollValue)) { Source = row });
+            bar.SetBinding(Control.ForegroundProperty, new Binding(nameof(PlanRow.HoursBrush)) { Source = row });
+            Grid.SetRow(bar, 1);
+            panel.Children.Add(bar);
+        }
+        b.Child = panel;
+        return b;
+    }
+
+    private static UIElement DeltaCell(PlanRow row, Brush? tint)
+    {
+        var b = Cell(Palette.KeyCell);
+        if (tint is not null) b.Background = tint;
+
+        var chip = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var back = new Border { CornerRadius = new CornerRadius(10), Opacity = 0.25 };
+        back.SetBinding(Border.BackgroundProperty, new Binding(nameof(PlanRow.HoursBrush)) { Source = row });
+        var text = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(9, 2, 9, 2) };
+        text.SetBinding(TextBlock.TextProperty, new Binding(nameof(PlanRow.DeltaText)) { Source = row });
+        chip.Children.Add(back);
+        chip.Children.Add(text);
+        b.Child = chip;
+        return b;
+    }
+
+    private static UIElement NoteCell(PlanRow row, Brush? tint)
+    {
+        var b = Cell(Palette.KeyCell);
+        if (tint is not null) b.Background = tint;
+        var box = Editor(new Binding(nameof(PlanRow.Note)) { Source = row, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.LostFocus }, center: false);
+        box.Padding = new Thickness(10, 0, 6, 0);
+        box.SetBinding(ToolTipProperty, new Binding(nameof(PlanRow.Note)) { Source = row });   // lange Hinweise im Tooltip lesbar
+        b.Child = box;
         return b;
     }
 
@@ -239,6 +436,7 @@ public class PlanGridView : UserControl
             {
                 var cell = row.Cells[i];
                 var b = Cell(Palette.KeyCell);
+                b.BorderThickness = new Thickness(0.5);   // Aushang: Zellen mit vollem Rahmen
                 b.SetBinding(Border.BackgroundProperty, new Binding(nameof(DayCell.Background)) { Source = cell });
                 var tb = new TextBlock { FontSize = 15, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
                 tb.SetBinding(TextBlock.TextProperty, new Binding(nameof(DayCell.PostingText)) { Source = cell });
@@ -279,23 +477,24 @@ public class PlanGridView : UserControl
 
     private static Border Cell(string bgKey)
     {
-        var b = new Border { BorderThickness = new Thickness(0.5) };
+        var b = new Border { BorderThickness = new Thickness(0, 0, 0, 0.5) };
         b.SetResourceReference(Border.BackgroundProperty, bgKey);
         b.SetResourceReference(Border.BorderBrushProperty, Palette.KeyGrid);
         return b;
     }
 
-    private static UIElement Label(string text, string bgKey, bool bold = false, bool left = false, bool small = false, double size = 0)
+    private static TextBlock Muted(string text) => new() { Text = text, FontSize = 10.5, Opacity = 0.6, TextTrimming = TextTrimming.CharacterEllipsis };
+
+    private static UIElement Label(string text, string bgKey, bool bold = false, bool left = false, double size = 12.5)
     {
         var b = Cell(bgKey);
+        b.BorderThickness = new Thickness(0.5);
         b.Child = new TextBlock
         {
-            Text = text, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
-            FontSize = size > 0 ? size : small ? 11 : 12.5,
-            Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center,
+            Text = text, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, FontSize = size,
+            Margin = new Thickness(10, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Opacity = small ? 0.75 : 1,
         };
         return b;
     }

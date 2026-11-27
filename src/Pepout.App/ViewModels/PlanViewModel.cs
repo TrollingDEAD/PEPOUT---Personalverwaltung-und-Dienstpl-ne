@@ -15,38 +15,104 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
 {
     private static readonly CultureInfo De = new("de-DE");
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly HashSet<string> _collapsed = [];
     private List<ShiftType> _templates = [];
     private List<Employee> _employeeList = [];
     private Dictionary<int, Employee> _employees = [];
     private List<ShiftAssignment> _assignments = [];
     private WeekExtras _extras = WeekExtras.Empty;
+    private bool _jumping;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Title))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Title)), NotifyPropertyChangedFor(nameof(WeekLabel)), NotifyPropertyChangedFor(nameof(RangeLabel)), NotifyPropertyChangedFor(nameof(TodayIndex))]
     private DateOnly _monday = WeekMath.MondayOf(DateOnly.FromDateTime(DateTime.Today));
 
     [ObservableProperty] private string _message = "";
-    [ObservableProperty] private bool _showInsights = true;
     [ObservableProperty] private int _issueCount;
+    [ObservableProperty] private string _filter = "";
+    [ObservableProperty] private bool _compact;
+    [ObservableProperty] private DateTime _jumpDate = DateTime.Today;
 
     public BranchConfig Config => branch.Config;
     public ObservableCollection<PlanRow> Rows { get; } = [];
     public ObservableCollection<CheckViewModel> Checks { get; } = [];
-    public ObservableCollection<SlotRow> Slots { get; } = [];
     public CoverageCell[] Coverage { get; } = Enumerable.Range(0, 7).Select(_ => new CoverageCell()).ToArray();
 
-    /// <summary>Wird ausgelöst, wenn sich die Zeilenstruktur ändert (Woche/Personal) – die View baut das Raster neu.</summary>
+    /// <summary>Besetzung je Tag und Halbstunde für die Mini-Balken in der Kopfzeile.</summary>
+    public SlotBarInfo[][] DayBars { get; private set; } = [];
+
+    /// <summary>Zeilenstruktur geändert (Woche, Personal, Filter, Abteilungen) – das Raster baut sich neu auf.</summary>
     public event Action? RowsRebuilt;
+
+    /// <summary>Besetzung/Prüfung neu berechnet – nur die Kopfzeile muss aktualisiert werden.</summary>
+    public event Action? CoverageChanged;
 
     /// <summary>Ein Prüfpunkt wurde angeklickt: View soll die Stelle im Raster anzeigen.</summary>
     public event Action<int?, DateOnly?>? FocusRequested;
 
     public string Title => $"KW {WeekMath.IsoWeek(Monday)}  ·  {Monday:dd.MM.} – {Monday.AddDays(6):dd.MM.yyyy}";
+    public string WeekLabel => $"KW {WeekMath.IsoWeek(Monday)}";
+    public string RangeLabel => $"{Monday:dd.MM.} – {Monday.AddDays(6):dd.MM.yyyy}";
     public string DayName(int i) => De.DateTimeFormat.GetDayName(Monday.AddDays(i).DayOfWeek);
-    public string DayDate(int i) => Monday.AddDays(i).ToString("dd.MM.yy");
+    public string DayDate(int i) => Monday.AddDays(i).ToString("dd.MM.", De);
     public string DayShort(int i) => $"{DayName(i)[..2]} {Monday.AddDays(i):dd.MM.}";
     public string[] DayHeads => Enumerable.Range(0, 7).Select(i => DayName(i)[..2]).ToArray();
 
+    /// <summary>Spaltenindex des heutigen Tages in dieser Woche, sonst -1.</summary>
+    public int TodayIndex
+    {
+        get
+        {
+            var d = DateOnly.FromDateTime(DateTime.Today).DayNumber - Monday.DayNumber;
+            return d is >= 0 and <= 6 ? d : -1;
+        }
+    }
+
+    public IReadOnlyDictionary<DateOnly, string> Holidays => HolidayCalendar.For(Monday.Year, Config.State)
+        .Concat(Monday.Year != Monday.AddDays(6).Year ? HolidayCalendar.For(Monday.AddDays(6).Year, Config.State) : [])
+        .GroupBy(kv => kv.Key).ToDictionary(g => g.Key, g => g.First().Value);
+
     public Task OnShownAsync() => LoadAsync();
+
+    partial void OnFilterChanged(string value) => RowsRebuilt?.Invoke();
+    partial void OnCompactChanged(bool value) => RowsRebuilt?.Invoke();
+
+    partial void OnJumpDateChanged(DateTime value)
+    {
+        if (_jumping) return;
+        var m = WeekMath.MondayOf(DateOnly.FromDateTime(value));
+        if (m == Monday) return;
+        Monday = m;
+        _ = LoadAsync();
+    }
+
+    private void SyncJumpDate()
+    {
+        _jumping = true;
+        JumpDate = Monday.ToDateTime(TimeOnly.MinValue);
+        _jumping = false;
+    }
+
+    public bool IsCollapsed(string section) => _collapsed.Contains(section);
+
+    public void ToggleSection(string section)
+    {
+        if (!_collapsed.Remove(section)) _collapsed.Add(section);
+        RowsRebuilt?.Invoke();
+    }
+
+    /// <summary>Klappt die Abteilung einer Person auf, damit ihre Zeile sichtbar ist. True, wenn sich etwas geändert hat.</summary>
+    public bool EnsureVisible(int employeeId)
+    {
+        var row = Rows.FirstOrDefault(r => r.Employee?.Id == employeeId);
+        var changed = row is not null && _collapsed.Remove(row.Section);
+        if (!string.IsNullOrEmpty(Filter) && row is not null && !row.Title.Contains(Filter, StringComparison.CurrentCultureIgnoreCase))
+        {
+            Filter = "";
+            changed = true;
+        }
+        if (changed) RowsRebuilt?.Invoke();
+        return changed;
+    }
 
     [RelayCommand]
     public async Task LoadAsync()
@@ -63,15 +129,17 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
 
             Rows.Clear();
             string? section = null;
+            var sectionIndex = -1;
             foreach (var emp in _employeeList)
             {
                 var dept = emp.Department?.Name ?? "Ohne Abteilung";
                 if (dept != section)
                 {
                     section = dept;
-                    Rows.Add(new PlanRow(this, null, dept));
+                    sectionIndex++;
+                    Rows.Add(new PlanRow(this, null, dept, dept, sectionIndex));
                 }
-                var row = new PlanRow(this, emp, emp.DisplayName);
+                var row = new PlanRow(this, emp, emp.DisplayName, dept, sectionIndex);
                 row.LoadNote(data.Notes.GetValueOrDefault(emp.Id, ""));
                 row.Cells = Enumerable.Range(0, 7).Select(i =>
                 {
@@ -85,9 +153,11 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
             }
 
             Recompute();
+            SyncJumpDate();
             OnPropertyChanged(nameof(Title));
             OnPropertyChanged(nameof(DayHeads));
             OnPropertyChanged(nameof(Config));
+            OnPropertyChanged(nameof(Holidays));
         }
         finally { _gate.Release(); }
         RowsRebuilt?.Invoke();
@@ -100,6 +170,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
     [RelayCommand]
     private void GoTo(CheckItem? item)
     {
+        foreach (var c in Checks) c.IsExpanded = false;
         if (item is not null) FocusRequested?.Invoke(item.EmployeeId, item.Date);
     }
 
@@ -254,14 +325,31 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
     {
         var cfg = Config;
         var byEmployee = _assignments.ToLookup(a => a.EmployeeId);
+        var warn = Math.Max(0.5, cfg.WeekDiffWarn);
+
         foreach (var row in Rows.Where(r => !r.IsHeader))
         {
             var soll = row.Employee!.WeeklyHours;
             var hours = WeekHours.Calculate(byEmployee[row.Employee.Id].Select(a => a.ToEntry()), soll);
             row.WeekHoursText = hours == 0 ? "" : hours.ToString("0.00", De);
+            row.SumText = hours == 0 && soll == 0 ? "" : soll > 0 ? $"{hours.ToString("0.0", De)} / {soll:0.#}" : hours.ToString("0.0", De);
+            row.HoursValue = hours;
+            row.SollValue = soll;
             var delta = hours - soll;
-            row.DeltaText = soll <= 0 ? "" : (delta > 0 ? "+" : "") + delta.ToString("0.00", De);
+            row.DeltaText = soll <= 0 ? "" : (delta > 0 ? "+" : "") + delta.ToString("0.0", De);
+            row.HoursBrush = soll <= 0 ? Palette.Ok : Math.Abs(delta) <= warn ? Palette.Ok : Math.Abs(delta) <= warn * 2.5 ? Palette.Warn : Palette.Error;
             foreach (var c in row.Cells) c.Violation = null;
+        }
+
+        // Abteilungs-Kopfzeilen: Personen und Stunden
+        foreach (var header in Rows.Where(r => r.IsHeader))
+        {
+            var members = Rows.Where(r => !r.IsHeader && r.Section == header.Title).ToList();
+            var ist = members.Sum(m => m.HoursValue);
+            var soll = members.Sum(m => m.SollValue);
+            header.Summary = soll > 0
+                ? $"{members.Count} {(members.Count == 1 ? "Person" : "Personen")} · {ist.ToString("0", De)} / {soll:0} Std"
+                : $"{members.Count} {(members.Count == 1 ? "Person" : "Personen")}";
         }
 
         // Wochen-Check
@@ -282,26 +370,20 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
             cell.Violation = cell.Violation is null ? item.Text : cell.Violation + "\n" + item.Text;
         }
 
-        // Besetzung je Halbstunde gegen die Mindestbesetzung
+        // Besetzung je Halbstunde als Mini-Balken je Tag
         var slots = SlotCoverage.Slots(cfg);
         var counts = SlotCoverage.Count(Monday, _assignments, _employees, cfg);
-        Slots.Clear();
-        for (var i = 0; i < slots.Count; i++)
+        var bars = new SlotBarInfo[7][];
+        for (var d = 0; d < 7; d++)
         {
-            Slots.Add(new SlotRow
-            {
-                Time = slots[i].ToString("HH\\:mm"),
-                Cells = Enumerable.Range(0, 7).Select(d =>
-                {
-                    var min = cfg.MinStaff[d];
-                    return new SlotCell
-                    {
-                        Text = min <= 0 ? "" : counts[d][i].ToString(),
-                        Fill = min <= 0 ? Brushes.Transparent : counts[d][i] < min ? Palette.Error : Palette.Ok,
-                    };
-                }).ToArray(),
-            });
+            var min = cfg.MinStaff[d];
+            var peak = Math.Max(1, Math.Max(counts[d].DefaultIfEmpty(0).Max(), min));
+            bars[d] = [.. Enumerable.Range(0, slots.Count).Select(i => new SlotBarInfo(
+                counts[d][i] == 0 ? 2 : Math.Max(3, 26.0 * counts[d][i] / peak),
+                min <= 0 ? Palette.Mid : counts[d][i] < min ? Palette.Error : Palette.Ok,
+                $"{slots[i]:HH\\:mm}: {counts[d][i]} anwesend" + (min > 0 ? $" (Minimum {min})" : "")))];
         }
+        DayBars = bars;
 
         for (var i = 0; i < 7; i++)
         {
@@ -311,5 +393,6 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
             Coverage[i].Late = c.Late;
             Coverage[i].Vacation = _assignments.Count(a => a.Date == Monday.AddDays(i) && a.Kind == AssignmentKind.Vacation);
         }
+        CoverageChanged?.Invoke();
     }
 }

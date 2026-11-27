@@ -12,10 +12,20 @@ public partial class PlanView : UserControl
     public PlanView()
     {
         InitializeComponent();
-        // Raster füllt mindestens die sichtbare Breite (Sternspalten dehnen sich), sonst horizontal scrollen.
-        PlanScroll.SizeChanged += (_, _) => PlanGrid.MinWidth = Math.Max(0, PlanScroll.ActualWidth - 20);
+        // Das Raster füllt die sichtbare Fläche: in der Breite dehnen sich die Spalten (erst unterhalb der Mindestbreite wird gescrollt),
+        // in der Höhe scrollt nur der Körper – die Kopfzeile mit der Besetzung bleibt stehen.
+        PlanScroll.SizeChanged += (_, _) => FitGrid();
+        PlanScroll.ScrollChanged += (_, _) => FitGrid();
         Loaded += (_, _) => Hook();
         Unloaded += (_, _) => Unhook();
+    }
+
+    private void FitGrid()
+    {
+        var w = Math.Max(PlanGridView.MinContentWidth, PlanScroll.ViewportWidth);
+        var h = Math.Max(120, PlanScroll.ViewportHeight);
+        if (Math.Abs(PlanGrid.Width - w) > 0.5 || double.IsNaN(PlanGrid.Width)) PlanGrid.Width = w;
+        if (Math.Abs(PlanGrid.Height - h) > 0.5 || double.IsNaN(PlanGrid.Height)) PlanGrid.Height = h;
     }
 
     private void Hook()
