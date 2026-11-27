@@ -28,6 +28,7 @@ public partial class App : Application
             {
                 s.AddDbContextFactory<PepoutDbContext>(o => o.UseSqlite($"Data Source={DataPaths.Database}"));
                 s.AddSingleton(UiSettings.Load());
+                s.AddSingleton<PlanImportService>();
                 s.AddSingleton<UpdateService>();
                 s.AddSingleton<PrintService>();
                 s.AddSingleton<EmployeesViewModel>();

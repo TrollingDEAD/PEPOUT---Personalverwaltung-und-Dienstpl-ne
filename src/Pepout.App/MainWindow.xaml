@@ -104,7 +104,9 @@
             <StackPanel Orientation="Horizontal">
               <ui:Button Content="Hinzufügen" Icon="{ui:SymbolIcon PersonAdd24}" Appearance="Primary" Command="{Binding Employees.AddCommand}" Margin="0,0,8,0" />
               <ui:Button Content="Speichern" Icon="{ui:SymbolIcon Save24}" Command="{Binding Employees.SaveCommand}" Margin="0,0,8,0" />
-              <ui:Button Content="Löschen" Icon="{ui:SymbolIcon Delete24}" Command="{Binding Employees.DeleteCommand}" />
+              <ui:Button Content="Löschen" Icon="{ui:SymbolIcon Delete24}" Command="{Binding Employees.DeleteCommand}" Margin="0,0,8,0" />
+              <ui:Button Content="Plan importieren (.ods)" Icon="{ui:SymbolIcon ArrowImport24}" Click="Import_Click"
+                         ToolTip="Liest einen Wochenplan im bisherigen Tabellenformat ein (Mitarbeiter, Abteilungen, Schichten, Bemerkungen)." />
             </StackPanel>
           </DockPanel>
           <Border Style="{StaticResource Card}" Padding="4">

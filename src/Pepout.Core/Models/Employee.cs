@@ -19,7 +19,7 @@ public class Employee
 
     public string FullName => $"{LastName}, {FirstName}";
 
-    /// <summary>Anzeige wie im Dienstplan: "Frau Müller (Azubi)".</summary>
+    /// <summary>Anzeige wie im Dienstplan: "Frau Muster (Azubi)".</summary>
     public string DisplayName
     {
         get
