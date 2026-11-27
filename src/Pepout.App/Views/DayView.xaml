@@ -3,60 +3,212 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:views="clr-namespace:Pepout.App.Views">
-  <DockPanel Margin="20,8,20,12">
-    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-      <ui:Button DockPanel.Dock="Right" Content="Ausfall als krank eintragen" Icon="{ui:SymbolIcon PersonProhibited24}" Command="{Binding ApplyFailureCommand}"
-                 ToolTip="Trägt die angekreuzten Personen für diesen Tag als krank ein." />
-      <StackPanel Orientation="Horizontal">
-        <ui:Button Icon="{ui:SymbolIcon ChevronLeft24}" Command="{Binding PrevDayCommand}" Margin="0,0,4,0" />
-        <ui:Button Content="Heute" Command="{Binding TodayCommand}" Margin="0,0,4,0" />
-        <ui:Button Icon="{ui:SymbolIcon ChevronRight24}" Command="{Binding NextDayCommand}" Margin="0,0,16,0" />
-        <DatePicker SelectedDate="{Binding Day}" Width="140" Margin="0,0,16,0" />
-        <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+  <UserControl.Resources>
+    <!-- Wochentag zum Umschalten: Kapsel mit Ampelpunkt -->
+    <Style x:Key="DayChipButton" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+      <Setter Property="Margin" Value="0,0,6,0" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Bd" CornerRadius="10" Padding="12,6" BorderThickness="1" MinWidth="64"
+                    Background="{DynamicResource ControlFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+              <ContentPresenter HorizontalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillColorTertiaryBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </UserControl.Resources>
+
+  <DockPanel Margin="20,6,20,12">
+
+    <!-- Zeile 1: Tag wählen -->
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <ui:Button Content="Zum Wochenplan" Icon="{ui:SymbolIcon CalendarLtr24}" Command="{Binding OpenPlanCommand}" ToolTip="Die Woche dieses Tages im Wochenplan öffnen" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <ui:Button Icon="{ui:SymbolIcon ChevronLeft24}" Command="{Binding PrevDayCommand}" Margin="0,0,4,0" ToolTip="Vorheriger Tag" />
+        <ui:Button Icon="{ui:SymbolIcon ChevronRight24}" Command="{Binding NextDayCommand}" Margin="0,0,14,0" ToolTip="Nächster Tag" />
+        <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+          <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" LineHeight="26" />
+          <TextBlock Text="{Binding SubTitle}" Style="{StaticResource CaptionText}" FontSize="12" />
+        </StackPanel>
+        <ui:Button Content="Heute" Command="{Binding TodayCommand}" Margin="0,0,8,0" />
+        <DatePicker SelectedDate="{Binding Day}" SelectedDateFormat="Short" Width="140" ToolTip="Zu einem Datum springen" />
       </StackPanel>
     </DockPanel>
-    <TextBlock DockPanel.Dock="Top" Style="{StaticResource CaptionText}" Margin="2,0,0,4"
-               Text="Zeitstrahl des Tages. „Ausfall“ ankreuzen simuliert, was passiert, wenn jemand fehlt: Besetzung und Lücken rechnen sich sofort neu, ohne etwas zu speichern." />
+
+    <!-- Zeile 2: die Woche auf einen Blick, Ampel je Tag -->
+    <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding WeekDays}" Margin="0,0,0,10">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Button Style="{StaticResource DayChipButton}" Command="{Binding Select}">
+            <StackPanel Orientation="Horizontal">
+              <Ellipse Width="9" Height="9" Fill="{Binding Status}" Margin="0,0,8,0" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Label}" FontWeight="SemiBold" Margin="0,0,5,0">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                        <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+              <TextBlock Text="{Binding Sub}" Opacity="0.7" />
+            </StackPanel>
+          </Button>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <!-- Zeile 3: Kennzahlen des Tages -->
+    <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Stats}" Margin="0,0,0,10">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Border CornerRadius="15" Padding="12,5" Margin="0,0,8,6" BorderThickness="1"
+                  Background="{DynamicResource ControlFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+            <StackPanel Orientation="Horizontal">
+              <Ellipse Width="9" Height="9" Fill="{Binding Status}" Margin="0,0,8,0" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Label}" Opacity="0.75" />
+              <TextBlock Text="{Binding Value}" FontWeight="SemiBold" Margin="8,0,0,0" />
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <!-- Ausfall-Szenario: erscheint nur, wenn jemand angeklickt wurde -->
+    <Border DockPanel.Dock="Top" Margin="0,0,0,10" Padding="14,10" CornerRadius="8" BorderThickness="1"
+            Background="#22F0605A" BorderBrush="#66F0605A"
+            Visibility="{Binding HasFailing, Converter={StaticResource BoolToVisibility}}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <ui:Button Content="Zurücksetzen" Command="{Binding ResetScenarioCommand}" Margin="0,0,8,0" />
+          <ui:Button Content="Als krank eintragen" Icon="{ui:SymbolIcon PersonProhibited24}" Appearance="Primary" Command="{Binding ApplyFailureCommand}"
+                     ToolTip="Speichert den Ausfall für diesen Tag im Wochenplan." />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <ui:SymbolIcon Symbol="Beaker24" FontSize="20" Foreground="{StaticResource DangerBrush}" Margin="0,0,12,0" />
+          <TextBlock Text="{Binding Scenario}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
     <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" Foreground="{StaticResource WarningBrush}" Margin="2,0,0,6" />
 
-    <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Margin="0,10,0,0" MaxHeight="230">
-      <Grid>
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="300" />
-        </Grid.ColumnDefinitions>
-        <DockPanel Grid.Column="0" Margin="0,0,16,0">
-          <TextBlock DockPanel.Dock="Top" Text="Lücken" Style="{StaticResource SectionHeader}" Margin="0,0,0,6" />
-          <TextBlock DockPanel.Dock="Top" Text="Keine Lücken – die Besetzung passt." Foreground="{StaticResource SuccessBrush}"
-                     Visibility="{Binding Gaps.Count, Converter={StaticResource ZeroToVisibility}}" />
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <ItemsControl ItemsSource="{Binding Gaps}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <DockPanel Margin="0,2">
-                    <ui:Button DockPanel.Dock="Right" Content="Einspringer" Icon="{ui:SymbolIcon PersonSwap24}" Padding="8,3" Click="Replace_Click" Tag="{Binding Gap}" />
-                    <TextBlock Text="{Binding Text}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                  </DockPanel>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
-        </DockPanel>
-        <DockPanel Grid.Column="1">
-          <TextBlock DockPanel.Dock="Top" Text="Abwesend" Style="{StaticResource SectionHeader}" Margin="0,0,0,6" />
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <ItemsControl ItemsSource="{Binding Absent}">
-              <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Margin="0,1" /></DataTemplate></ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
-        </DockPanel>
-      </Grid>
-    </Border>
+    <!-- Hauptbereich: Zeitstrahl | Lücken, Verfügbare, Abwesende -->
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
 
-    <Border Style="{StaticResource Card}" Padding="8">
-      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-        <views:DayTimelineGrid HorizontalAlignment="Left" VerticalAlignment="Top" />
+      <Border Grid.Column="0" Style="{StaticResource Card}" Padding="0">
+        <views:DayTimelineGrid />
+      </Border>
+
+      <ScrollViewer Grid.Column="1" Width="372" Margin="12,0,0,0" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,0,10">
+            <StackPanel>
+              <TextBlock Text="Lücken" Style="{StaticResource SectionHeader}" Margin="0,0,0,8" />
+              <StackPanel Orientation="Horizontal" Visibility="{Binding Gaps.Count, Converter={StaticResource ZeroToVisibility}}">
+                <ui:SymbolIcon Symbol="CheckmarkCircle24" FontSize="18" Foreground="{StaticResource SuccessBrush}" Margin="0,0,8,0" />
+                <TextBlock Text="Keine Lücken – die Besetzung passt." VerticalAlignment="Center" />
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding Gaps}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Margin="0,0,0,6" Padding="10,8" CornerRadius="8" Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                      <DockPanel>
+                        <ui:Button DockPanel.Dock="Right" Icon="{ui:SymbolIcon PersonSwap24}" Padding="8,4" Margin="8,0,0,0" VerticalAlignment="Center"
+                                   ToolTip="Wer kann einspringen?" Click="Replace_Click" Tag="{Binding Gap}" />
+                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12.5" />
+                      </DockPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,0,10" Visibility="{Binding ShowAvailable, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel>
+              <DockPanel Margin="0,0,0,8">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Available.Count, StringFormat='{}{0} Personen'}" Style="{StaticResource CaptionText}" />
+                <TextBlock Text="Verfügbar zum Einspringen" Style="{StaticResource SectionHeader}" />
+              </DockPanel>
+              <ItemsControl ItemsSource="{Binding Available}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <DockPanel Margin="0,2">
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding Note}" Style="{StaticResource CaptionText}" FontSize="11.5" Margin="8,0,0,0" />
+                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="Niemand frei – alle sind eingeplant oder abwesend." Style="{StaticResource CaptionText}"
+                         Visibility="{Binding Available.Count, Converter={StaticResource ZeroToVisibility}}" />
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,0,10">
+            <StackPanel>
+              <DockPanel Margin="0,0,0,8">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Absent.Count, StringFormat='{}{0} Personen'}" Style="{StaticResource CaptionText}" />
+                <TextBlock Text="Abwesend" Style="{StaticResource SectionHeader}" />
+              </DockPanel>
+              <ItemsControl ItemsSource="{Binding Absent}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <DockPanel Margin="0,2">
+                      <Border DockPanel.Dock="Right" CornerRadius="4" Padding="7,1" Background="{Binding Chip}" Margin="8,0,0,0">
+                        <TextBlock Text="{Binding Reason}" FontSize="11" />
+                      </Border>
+                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="Niemand abwesend." Style="{StaticResource CaptionText}"
+                         Visibility="{Binding Absent.Count, Converter={StaticResource ZeroToVisibility}}" />
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource Card}" Padding="16">
+            <StackPanel>
+              <TextBlock Text="Schichtverteilung" Style="{StaticResource SectionHeader}" Margin="0,0,0,8" />
+              <ItemsControl ItemsSource="{Binding Mix}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,20,0">
+                      <Border Width="14" Height="14" CornerRadius="4" Background="{Binding Status}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding Label}" Opacity="0.8" />
+                      <TextBlock Text="{Binding Value}" FontWeight="SemiBold" Margin="6,0,0,0" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Style="{StaticResource CaptionText}" FontSize="11.5" Margin="0,6,0,0"
+                         Text="Früh = Beginn vor der Früh-Grenze, Spät = Ende ab der Spät-Grenze (Einstellungen). Durch zählt in beiden." />
+            </StackPanel>
+          </Border>
+        </StackPanel>
       </ScrollViewer>
-    </Border>
+    </Grid>
   </DockPanel>
 </UserControl>

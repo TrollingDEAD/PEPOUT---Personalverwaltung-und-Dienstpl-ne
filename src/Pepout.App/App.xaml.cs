@@ -29,6 +29,7 @@ public partial class App : Application
             {
                 s.AddDbContextFactory<PepoutDbContext>(o => o.UseSqlite($"Data Source={DataPaths.Database}"));
                 s.AddSingleton(UiSettings.Load());
+                s.AddSingleton(StartOptions.Parse(e.Args));
                 s.AddSingleton<BranchContext>();
                 s.AddSingleton<WeekRepository>();
                 s.AddSingleton<PlanImportService>();

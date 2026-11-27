@@ -29,15 +29,19 @@ public partial class ShellViewModel : ObservableObject
 {
     private readonly BranchContext _branch;
     private readonly UiSettings _ui;
+    private readonly StartOptions _start;
+    private readonly DayViewModel _day;
     private readonly UpdateService _updates;
     private bool _syncing;
 
-    public ShellViewModel(BranchContext branch, UiSettings ui, UpdateService updates, ImportWorkflow import,
+    public ShellViewModel(BranchContext branch, UiSettings ui, StartOptions start, UpdateService updates, ImportWorkflow import,
         DashboardViewModel dashboard, PlanViewModel plan, DayViewModel day, StandardWeeksViewModel standard, WishesViewModel wishes,
         SkillsViewModel skills, VacationViewModel vacation, SickViewModel sick, EvaluationViewModel evaluation, PostingViewModel posting,
         EmployeesViewModel employees, SettingsViewModel settings)
     {
         _branch = branch;
+        _start = start;
+        _day = day;
         _ui = ui;
         _updates = updates;
         Plan = plan;
@@ -59,6 +63,7 @@ public partial class ShellViewModel : ObservableObject
         ];
 
         dashboard.NavigateRequested += Navigate;
+        day.OpenPlanRequested += date => { plan.Monday = Pepout.Core.Planning.WeekMath.MondayOf(date); Navigate("plan"); };
         import.Imported += monday =>
         {
             plan.Monday = monday;
@@ -120,7 +125,8 @@ public partial class ShellViewModel : ObservableObject
     {
         await _branch.LoadAsync(_ui.LastBranchId);
         RefreshBranches();
-        Selected = Items[0];
+        if (_start.Date is { } d) { Plan.Monday = Pepout.Core.Planning.WeekMath.MondayOf(d); _day.Day = d.ToDateTime(TimeOnly.MinValue); }
+        Selected = Items.FirstOrDefault(i => i.Key == _start.Page) ?? Items[0];
         AvailableUpdate = await _updates.CheckAsync();
     }
 
