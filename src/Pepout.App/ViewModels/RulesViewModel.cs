@@ -19,6 +19,14 @@ public partial class CheckSettingItem(string key, string title, string descripti
     [ObservableProperty] private bool _enabled = true;
     /// <summary>0 = Standard, 1 = Warnung, 2 = Fehler.</summary>
     [ObservableProperty] private int _mode;
+
+    // Welche Einstellung direkt an dieser Prüfung angezeigt wird
+    public bool ShowCash => Key == "cash";
+    public bool ShowClose => Key == "close";
+    public bool ShowVacation => Key == "vacation";
+    public bool ShowTarget => Key == "target";
+    public bool ShowConsecutive => Key == "consecutive";
+    public bool ShowStaffingHint => Key == "staffing";
 }
 
 public partial class DayFlag(string label, bool on = false) : ObservableObject
@@ -62,6 +70,15 @@ public partial class RulesViewModel(BranchContext branch, WeekRepository weeks, 
     [ObservableProperty] private int _tab;
     [ObservableProperty] private string _message = "";
     [ObservableProperty] private double _maxConsecutive = 6;
+    [ObservableProperty] private double _maxVacation;
+    [ObservableProperty] private double _weekDiff;
+    [ObservableProperty] private double _accountWarn;
+    [ObservableProperty] private double _accountAlert;
+    [ObservableProperty] private double _minFreeSundays;
+    [ObservableProperty] private string _cashSkill = "";
+    [ObservableProperty] private string _closeSkill = "";
+    /// <summary>Fähigkeiten zur Auswahl, mit leerem Eintrag für "nicht prüfen".</summary>
+    public ObservableCollection<string> SkillChoices { get; } = [];
 
     public ObservableCollection<CheckSettingItem> Checks { get; } = [];
     public ObservableCollection<CustomRuleItem> Rules { get; } = [];
@@ -109,6 +126,13 @@ public partial class RulesViewModel(BranchContext branch, WeekRepository weeks, 
     {
         var cfg = branch.Config;
         MaxConsecutive = cfg.MaxConsecutiveDays;
+        MaxVacation = cfg.MaxVacationParallel;
+        WeekDiff = cfg.WeekDiffWarn;
+        AccountWarn = cfg.AccountWarn;
+        AccountAlert = cfg.AccountAlert;
+        MinFreeSundays = cfg.MinFreeSundays;
+        CashSkill = cfg.CashSkill;
+        CloseSkill = cfg.CloseSkill;
 
         Checks.Clear();
         foreach (var (key, title, desc, def) in BuiltIn)
@@ -124,8 +148,10 @@ public partial class RulesViewModel(BranchContext branch, WeekRepository weeks, 
 
         await using var db = await dbFactory.CreateDbContextAsync();
         SkillNames.Clear();
+        SkillChoices.Clear();
+        SkillChoices.Add("");
         foreach (var s in await db.Skills.AsNoTracking().Where(s => s.BranchId == branch.Id).OrderBy(s => s.SortOrder).Select(s => s.Name).ToListAsync())
-            SkillNames.Add(s);
+        { SkillNames.Add(s); SkillChoices.Add(s); }
 
         Rules.Clear();
         foreach (var r in cfg.CustomRules)
@@ -179,7 +205,15 @@ public partial class RulesViewModel(BranchContext branch, WeekRepository weeks, 
     private async Task SaveAsync()
     {
         var cfg = Clone(branch.Config);
+        if (AccountAlert < AccountWarn) { Message = "Der Konto-Alarm darf nicht unter der Warnung liegen."; return; }
         cfg.MaxConsecutiveDays = (int)Math.Max(0, MaxConsecutive);
+        cfg.MaxVacationParallel = (int)Math.Max(0, MaxVacation);
+        cfg.WeekDiffWarn = Math.Max(0, WeekDiff);
+        cfg.AccountWarn = Math.Max(0, AccountWarn);
+        cfg.AccountAlert = Math.Max(0, AccountAlert);
+        cfg.MinFreeSundays = (int)Math.Max(0, MinFreeSundays);
+        cfg.CashSkill = (CashSkill ?? "").Trim();
+        cfg.CloseSkill = (CloseSkill ?? "").Trim();
 
         cfg.CheckSettings.Clear();
         foreach (var c in Checks)

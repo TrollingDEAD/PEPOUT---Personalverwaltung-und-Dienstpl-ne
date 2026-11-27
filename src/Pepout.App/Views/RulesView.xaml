@@ -85,43 +85,93 @@
             <DockPanel>
               <ui:Button DockPanel.Dock="Right" Content="Speichern" Icon="{ui:SymbolIcon Save24}" Appearance="Primary" Command="{Binding SaveCommand}" />
               <TextBlock Style="{StaticResource CaptionText}" VerticalAlignment="Center"
-                         Text="Ausgeschaltete Prüfungen erscheinen nicht mehr im Wochen-Check und im Cockpit. „Standard“ nutzt die voreingestellte Schwere." />
+                         Text="Ausgeschaltete Prüfungen erscheinen nicht mehr im Wochen-Check und im Cockpit. „Standardschwere“ nutzt die voreingestellte Schwere." />
             </DockPanel>
           </Border>
-          <Border DockPanel.Dock="Top" Padding="16,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
-            <StackPanel Orientation="Horizontal">
-              <TextBlock Text="Höchstens" VerticalAlignment="Center" Margin="0,0,10,0" />
-              <ui:NumberBox Width="110" Value="{Binding MaxConsecutive, Mode=TwoWay}" Minimum="0" Maximum="14" SmallChange="1" SpinButtonPlacementMode="Inline" />
-              <TextBlock Text="Arbeitstage am Stück (0 = nicht prüfen). Einzelne Personen können eine eigene Grenze haben." Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="10,0,0,0" />
-            </StackPanel>
-          </Border>
           <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <ItemsControl ItemsSource="{Binding Checks}" Margin="16,6">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <Grid Margin="0,6">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="64" /><ColumnDefinition Width="*" /><ColumnDefinition Width="170" /><ColumnDefinition Width="170" />
-                    </Grid.ColumnDefinitions>
-                    <ui:ToggleSwitch Grid.Column="0" IsChecked="{Binding Enabled, Mode=TwoWay}" VerticalAlignment="Center" />
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding Description}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" />
+            <StackPanel>
+              <ItemsControl ItemsSource="{Binding Checks}" Margin="16,8,16,0">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Margin="0,7">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64" /><ColumnDefinition Width="*" /><ColumnDefinition Width="250" /><ColumnDefinition Width="170" />
+                      </Grid.ColumnDefinitions>
+                      <ui:ToggleSwitch Grid.Column="0" IsChecked="{Binding Enabled, Mode=TwoWay}" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Description}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" />
+                      </StackPanel>
+
+                      <!-- Einstellung, die zu dieser Prüfung gehört -->
+                      <Grid Grid.Column="2" VerticalAlignment="Center" Margin="0,0,16,0" IsEnabled="{Binding Enabled}">
+                        <StackPanel Visibility="{Binding ShowCash, Converter={StaticResource BoolToVisibility}}">
+                          <TextBlock Text="Fähigkeit für die Kasse" Style="{StaticResource FieldLabel}" />
+                          <ComboBox ItemsSource="{Binding DataContext.SkillChoices, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    Text="{Binding DataContext.CashSkill, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=LostFocus}" IsEditable="True" HorizontalAlignment="Stretch" />
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding ShowClose, Converter={StaticResource BoolToVisibility}}">
+                          <TextBlock Text="Fähigkeit für den Abschluss" Style="{StaticResource FieldLabel}" />
+                          <ComboBox ItemsSource="{Binding DataContext.SkillChoices, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    Text="{Binding DataContext.CloseSkill, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=LostFocus}" IsEditable="True" HorizontalAlignment="Stretch" />
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding ShowVacation, Converter={StaticResource BoolToVisibility}}">
+                          <TextBlock Text="Gleichzeitig im Urlaub höchstens" Style="{StaticResource FieldLabel}" />
+                          <ui:NumberBox Value="{Binding DataContext.MaxVacation, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=TwoWay}" Minimum="0" Maximum="60" SmallChange="1" MaxDecimalPlaces="0" SpinButtonPlacementMode="Inline" />
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding ShowTarget, Converter={StaticResource BoolToVisibility}}">
+                          <TextBlock Text="Abweichung ab (Std)" Style="{StaticResource FieldLabel}" />
+                          <ui:NumberBox Value="{Binding DataContext.WeekDiff, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=TwoWay}" Minimum="0" Maximum="40" SmallChange="0.5" MaxDecimalPlaces="1" SpinButtonPlacementMode="Inline" />
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding ShowConsecutive, Converter={StaticResource BoolToVisibility}}">
+                          <TextBlock Text="Höchstens Arbeitstage am Stück (0 = aus)" Style="{StaticResource FieldLabel}" />
+                          <ui:NumberBox Value="{Binding DataContext.MaxConsecutive, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=TwoWay}" Minimum="0" Maximum="14" SmallChange="1" MaxDecimalPlaces="0" SpinButtonPlacementMode="Inline" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource CaptionText}" TextWrapping="Wrap" Text="Mindestbesetzung je Wochentag: Einstellungen › Betrieb"
+                                   Visibility="{Binding ShowStaffingHint, Converter={StaticResource BoolToVisibility}}" />
+                      </Grid>
+
+                      <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding DefaultText, StringFormat='Standard: {0}'}" Style="{StaticResource FieldLabel}" />
+                        <ComboBox SelectedIndex="{Binding Mode, Mode=TwoWay}" IsEnabled="{Binding Enabled}" HorizontalAlignment="Stretch">
+                          <ComboBoxItem Content="Standardschwere" />
+                          <ComboBoxItem Content="immer Warnung" />
+                          <ComboBoxItem Content="immer Fehler" />
+                        </ComboBox>
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <!-- Grenzwerte, die nicht zum Wochen-Check gehören -->
+              <Border Margin="16,12,16,16" Padding="16,12" CornerRadius="8" BorderThickness="1"
+                      Background="{DynamicResource ControlFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                <StackPanel>
+                  <TextBlock Text="Jahres- und Kontogrenzen" FontWeight="SemiBold" />
+                  <TextBlock Style="{StaticResource CaptionText}" TextWrapping="Wrap" Margin="0,2,0,10"
+                             Text="Wirken in Stundenkonto, Cockpit und Auswertung, nicht im Wochen-Check." />
+                  <StackPanel Orientation="Horizontal">
+                    <StackPanel Margin="0,0,20,0">
+                      <TextBlock Text="Konto-Warnung ab (Std)" Style="{StaticResource FieldLabel}" />
+                      <ui:NumberBox Width="170" Value="{Binding AccountWarn, Mode=TwoWay}" Minimum="0" Maximum="500" SmallChange="1" MaxDecimalPlaces="1" SpinButtonPlacementMode="Inline" />
                     </StackPanel>
-                    <TextBlock Grid.Column="2" Text="{Binding DefaultText, StringFormat='Standard: {0}'}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
-                    <ComboBox Grid.Column="3" SelectedIndex="{Binding Mode, Mode=TwoWay}" IsEnabled="{Binding Enabled}" HorizontalAlignment="Stretch">
-                      <ComboBoxItem Content="Standardschwere" />
-                      <ComboBoxItem Content="immer Warnung" />
-                      <ComboBoxItem Content="immer Fehler" />
-                    </ComboBox>
-                  </Grid>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                    <StackPanel Margin="0,0,20,0">
+                      <TextBlock Text="Konto-Alarm ab (Std)" Style="{StaticResource FieldLabel}" />
+                      <ui:NumberBox Width="170" Value="{Binding AccountAlert, Mode=TwoWay}" Minimum="0" Maximum="500" SmallChange="1" MaxDecimalPlaces="1" SpinButtonPlacementMode="Inline" />
+                    </StackPanel>
+                    <StackPanel>
+                      <TextBlock Text="Freie Sonntage im Jahr mindestens" Style="{StaticResource FieldLabel}" />
+                      <ui:NumberBox Width="170" Value="{Binding MinFreeSundays, Mode=TwoWay}" Minimum="0" Maximum="52" SmallChange="1" MaxDecimalPlaces="0" SpinButtonPlacementMode="Inline" />
+                    </StackPanel>
+                  </StackPanel>
+                  <TextBlock Style="{StaticResource CaptionText}" Margin="0,8,0,0" Text="Gesetzlich (ArbZG §11) müssen mindestens 15 Sonntage im Jahr frei sein." />
+                </StackPanel>
+              </Border>
+            </StackPanel>
           </ScrollViewer>
         </DockPanel>
       </Border>
-
       <!-- ================================================== 2. Eigene Regeln -->
       <Border Style="{StaticResource Card}" Padding="0" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=1}">
         <DockPanel>

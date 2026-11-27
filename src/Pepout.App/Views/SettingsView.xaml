@@ -48,15 +48,12 @@
           <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="Building24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Betrieb" /></StackPanel>
         </RadioButton>
         <RadioButton Style="{StaticResource PillRadio}" GroupName="SetTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=1}">
-          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="ShieldTask24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Regeln" /></StackPanel>
-        </RadioButton>
-        <RadioButton Style="{StaticResource PillRadio}" GroupName="SetTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=2}">
           <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="Clock24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Schichten" /></StackPanel>
         </RadioButton>
-        <RadioButton Style="{StaticResource PillRadio}" GroupName="SetTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=3}">
+        <RadioButton Style="{StaticResource PillRadio}" GroupName="SetTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=2}">
           <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="BuildingShop24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Filialen" /></StackPanel>
         </RadioButton>
-        <RadioButton Style="{StaticResource PillRadio}" GroupName="SetTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=4}">
+        <RadioButton Style="{StaticResource PillRadio}" GroupName="SetTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=3}">
           <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="DatabaseArrowDown20" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Daten &amp; Update" /></StackPanel>
         </RadioButton>
       </StackPanel>
@@ -133,104 +130,41 @@
           </Border>
         </StackPanel>
 
-        <!-- ============================================================ 1 Regeln -->
-        <Grid MaxWidth="1180" HorizontalAlignment="Left" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=1}">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-
-          <StackPanel Grid.Column="0">
-            <Border Style="{StaticResource SettingsCard}">
-              <StackPanel>
-                <TextBlock Text="Schichtarten" Style="{StaticResource CardTitle}" />
-                <TextBlock Style="{StaticResource CardNote}"
-                           Text="Daran erkennt PEPOUT Früh, Spät und Mittel – für Farben, Zählung und Fairness. Durch zählt in Früh und Spät." />
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                  <StackPanel Margin="0,0,16,0">
-                    <TextBlock Text="Früh = Beginn vor" Style="{StaticResource FieldLabel}" />
-                    <ComboBox ItemsSource="{x:Static vm:SettingsViewModel.TimeOptions}" IsEditable="True" Text="{Binding EarlyBefore, UpdateSourceTrigger=LostFocus}" Width="120" />
-                  </StackPanel>
-                  <StackPanel>
-                    <TextBlock Text="Spät = Ende ab" Style="{StaticResource FieldLabel}" />
-                    <ComboBox ItemsSource="{x:Static vm:SettingsViewModel.TimeOptions}" IsEditable="True" Text="{Binding LateFrom, UpdateSourceTrigger=LostFocus}" Width="120" />
-                  </StackPanel>
-                </StackPanel>
-                <TextBlock Text="So wirkt das auf deine Schichtvorlagen" Style="{StaticResource FieldLabel}" />
-                <ItemsControl ItemsSource="{Binding Shifts}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <DockPanel Margin="0,2">
-                        <Border DockPanel.Dock="Right" CornerRadius="9" Padding="10,1" Background="{Binding ClassBrush}">
-                          <TextBlock Text="{Binding ClassText}" FontSize="12" />
-                        </Border>
-                        <TextBlock>
-                          <Run Text="{Binding Name}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Start}" /><Run Text="–" /><Run Text="{Binding End}" />
-                        </TextBlock>
-                      </DockPanel>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource SettingsCard}">
-              <StackPanel>
-                <TextBlock Text="Kasse und Abschluss" Style="{StaticResource CardTitle}" />
-                <TextBlock Style="{StaticResource CardNote}"
-                           Text="Welche Fähigkeiten braucht die Kasse und der Kassenabschluss bei Ladenschluss? Leer lassen, wenn nicht geprüft werden soll. Die Fähigkeiten pflegst du unter „Fähigkeiten“." />
-                <StackPanel Margin="0,0,0,10">
-                  <TextBlock Text="Fähigkeit für die Kasse" Style="{StaticResource FieldLabel}" />
-                  <ComboBox ItemsSource="{Binding SkillNames}" IsEditable="True" Text="{Binding CashSkill, UpdateSourceTrigger=LostFocus}" Width="280" HorizontalAlignment="Left" />
-                </StackPanel>
-                <StackPanel>
-                  <TextBlock Text="Fähigkeit für den Kassenabschluss" Style="{StaticResource FieldLabel}" />
-                  <ComboBox ItemsSource="{Binding SkillNames}" IsEditable="True" Text="{Binding CloseSkill, UpdateSourceTrigger=LostFocus}" Width="280" HorizontalAlignment="Left" />
-                </StackPanel>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-
-          <StackPanel Grid.Column="2">
-            <Border Style="{StaticResource SettingsCard}">
-              <StackPanel>
-                <TextBlock Text="Urlaub" Style="{StaticResource CardTitle}" />
-                <TextBlock Style="{StaticResource CardNote}" Text="Wie viele Personen dürfen gleichzeitig im Urlaub sein? Darüber warnen Wochen-Check, Planung und Antragsprüfung." />
-                <TextBlock Text="Gleichzeitig im Urlaub höchstens" Style="{StaticResource FieldLabel}" />
-                <ui:NumberBox Value="{Binding MaxVacation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Minimum="0" Maximum="60" SmallChange="1" SpinButtonPlacementMode="Inline" MaxDecimalPlaces="0" Width="160" HorizontalAlignment="Left" />
-              </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource SettingsCard}">
-              <StackPanel>
-                <TextBlock Text="Stunden und Konto" Style="{StaticResource CardTitle}" />
-                <TextBlock Style="{StaticResource CardNote}" Text="Ab welcher Abweichung vom Soll warnt PEPOUT – in der Woche und im Jahreskonto?" />
-                <TextBlock Text="Wochenabweichung ab (Std)" Style="{StaticResource FieldLabel}" />
-                <ui:NumberBox Value="{Binding WeekDiff, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Minimum="0" Maximum="40" SmallChange="0.5" SpinButtonPlacementMode="Inline" MaxDecimalPlaces="1" Width="160" HorizontalAlignment="Left" Margin="0,0,0,10" />
-                <StackPanel Orientation="Horizontal">
-                  <StackPanel Margin="0,0,16,0">
-                    <TextBlock Text="Konto-Warnung ab (Std)" Style="{StaticResource FieldLabel}" />
-                    <ui:NumberBox Value="{Binding AccountWarn, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Minimum="0" Maximum="500" SmallChange="1" SpinButtonPlacementMode="Inline" MaxDecimalPlaces="1" Width="160" />
-                  </StackPanel>
-                  <StackPanel>
-                    <TextBlock Text="Konto-Alarm ab (Std)" Style="{StaticResource FieldLabel}" />
-                    <ui:NumberBox Value="{Binding AccountAlert, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Minimum="0" Maximum="500" SmallChange="1" SpinButtonPlacementMode="Inline" MaxDecimalPlaces="1" Width="160" />
-                  </StackPanel>
-                </StackPanel>
-              </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource SettingsCard}">
-              <StackPanel>
-                <TextBlock Text="Sonntagsruhe" Style="{StaticResource CardTitle}" />
-                <TextBlock Style="{StaticResource CardNote}" Text="Gesetzlich (ArbZG §11) müssen mindestens 15 Sonntage im Jahr frei sein. Die Auswertung überwacht das." />
-                <TextBlock Text="Freie Sonntage im Jahr mindestens" Style="{StaticResource FieldLabel}" />
-                <ui:NumberBox Value="{Binding MinFreeSundays, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Minimum="0" Maximum="52" SmallChange="1" SpinButtonPlacementMode="Inline" MaxDecimalPlaces="0" Width="160" HorizontalAlignment="Left" />
-              </StackPanel>
-            </Border>
-          </StackPanel>
-        </Grid>
-
         <!-- ============================================================ 2 Schichten -->
-        <Border Style="{StaticResource SettingsCard}" Padding="0" MaxWidth="1100" HorizontalAlignment="Left" VerticalAlignment="Top"
-                Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=2}">
+        <StackPanel MaxWidth="1100" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=1}">
+        <Border Style="{StaticResource SettingsCard}">
+          <StackPanel>
+            <TextBlock Text="Schichtarten" Style="{StaticResource CardTitle}" />
+            <TextBlock Style="{StaticResource CardNote}"
+                       Text="Daran erkennt PEPOUT Früh, Spät und Mittel – für Farben, Zählung und Fairness. Durch zählt in Früh und Spät." />
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+              <StackPanel Margin="0,0,16,0">
+                <TextBlock Text="Früh = Beginn vor" Style="{StaticResource FieldLabel}" />
+                <ComboBox ItemsSource="{x:Static vm:SettingsViewModel.TimeOptions}" IsEditable="True" Text="{Binding EarlyBefore, UpdateSourceTrigger=LostFocus}" Width="120" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Text="Spät = Ende ab" Style="{StaticResource FieldLabel}" />
+                <ComboBox ItemsSource="{x:Static vm:SettingsViewModel.TimeOptions}" IsEditable="True" Text="{Binding LateFrom, UpdateSourceTrigger=LostFocus}" Width="120" />
+              </StackPanel>
+            </StackPanel>
+            <TextBlock Text="So wirkt das auf deine Schichtvorlagen" Style="{StaticResource FieldLabel}" />
+            <ItemsControl ItemsSource="{Binding Shifts}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel Margin="0,2">
+                    <Border DockPanel.Dock="Right" CornerRadius="9" Padding="10,1" Background="{Binding ClassBrush}">
+                      <TextBlock Text="{Binding ClassText}" FontSize="12" />
+                    </Border>
+                    <TextBlock>
+                      <Run Text="{Binding Name}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Start}" /><Run Text="–" /><Run Text="{Binding End}" />
+                    </TextBlock>
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource SettingsCard}" Padding="0">
           <StackPanel>
             <DockPanel Margin="20,18,20,0">
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -283,9 +217,10 @@
             </Border>
           </StackPanel>
         </Border>
+        </StackPanel>
 
         <!-- ============================================================ 3 Filialen -->
-        <Grid MaxWidth="1100" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=3}">
+        <Grid MaxWidth="1100" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=2}">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="380" /></Grid.ColumnDefinitions>
 
           <Border Grid.Column="0" Style="{StaticResource SettingsCard}" Padding="0" VerticalAlignment="Top">
@@ -328,7 +263,7 @@
         </Grid>
 
         <!-- ============================================================ 4 Daten & Update -->
-        <Grid MaxWidth="1180" HorizontalAlignment="Left" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=4}">
+        <Grid MaxWidth="1180" HorizontalAlignment="Left" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=3}">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
 
           <StackPanel Grid.Column="0">

@@ -55,7 +55,7 @@ public record BackupItem(string Name, string Info);
 
 public record AccentSwatch(string Hex, Brush Brush, bool IsSelected);
 
-/// <summary>Einstellungen in fünf Bereichen: Betrieb, Regeln, Schichtvorlagen, Filialen, Daten &amp; Update.</summary>
+/// <summary>Einstellungen in vier Bereichen: Betrieb, Schichten, Filialen, Daten &amp; Update. Prüfregeln stehen unter „Regeln“.</summary>
 public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<PepoutDbContext> dbFactory, UiSettings ui, UpdateService updates)
     : ObservableObject, IPage
 {
@@ -71,7 +71,7 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
 
     public IReadOnlyDictionary<string, string> States { get; } = HolidayCalendar.States;
 
-    [ObservableProperty] private int _tab;                  // 0 Betrieb, 1 Regeln, 2 Schichten, 3 Filialen, 4 Daten & Update
+    [ObservableProperty] private int _tab;                  // 0 Betrieb, 1 Schichten, 2 Filialen, 3 Daten & Update
     [ObservableProperty] private string _message = "";
     [ObservableProperty] private bool _isDirty;
 
@@ -85,14 +85,6 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
     // ---- Regeln
     [ObservableProperty] private string _earlyBefore = "";
     [ObservableProperty] private string _lateFrom = "";
-    [ObservableProperty] private double _maxVacation;
-    [ObservableProperty] private double _weekDiff;
-    [ObservableProperty] private double _accountWarn;
-    [ObservableProperty] private double _accountAlert;
-    [ObservableProperty] private double _minFreeSundays;
-    [ObservableProperty] private string _cashSkill = "";
-    [ObservableProperty] private string _closeSkill = "";
-    public ObservableCollection<string> SkillNames { get; } = [];
 
     // ---- Schichten
     public ObservableCollection<ShiftRow> Shifts { get; } = [];
@@ -116,8 +108,7 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
     // Felder, deren Änderung als "ungespeichert" gilt
     private static readonly HashSet<string> ConfigProps =
     [
-        nameof(OpenFrom), nameof(OpenTo), nameof(State), nameof(EarlyBefore), nameof(LateFrom), nameof(MaxVacation), nameof(WeekDiff),
-        nameof(AccountWarn), nameof(AccountAlert), nameof(MinFreeSundays), nameof(CashSkill), nameof(CloseSkill),
+        nameof(OpenFrom), nameof(OpenTo), nameof(State), nameof(EarlyBefore), nameof(LateFrom),
     ];
 
     public void MarkDirty() { if (!_loading) IsDirty = true; }
@@ -153,13 +144,6 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
         State = c.State;
         EarlyBefore = c.EarlyBefore.ToString("HH\\:mm");
         LateFrom = c.LateFrom.ToString("HH\\:mm");
-        MaxVacation = c.MaxVacationParallel;
-        WeekDiff = c.WeekDiffWarn;
-        AccountWarn = c.AccountWarn;
-        AccountAlert = c.AccountAlert;
-        MinFreeSundays = c.MinFreeSundays;
-        CashSkill = c.CashSkill;
-        CloseSkill = c.CloseSkill;
 
         Days.Clear();
         for (var i = 0; i < 7; i++)
@@ -168,11 +152,6 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
 
         await using (var db = await dbFactory.CreateDbContextAsync())
         {
-            SkillNames.Clear();
-            SkillNames.Add("");
-            foreach (var s in await db.Skills.AsNoTracking().Where(s => s.BranchId == branch.Id).OrderBy(s => s.SortOrder).Select(s => s.Name).ToListAsync())
-                SkillNames.Add(s);
-
             Shifts.Clear();
             _deletedShifts.Clear();
             foreach (var t in await db.ShiftTypes.AsNoTracking().Where(t => t.BranchId == branch.Id).OrderBy(t => t.Code).ToListAsync())
@@ -223,17 +202,13 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
             !TimeOnly.TryParse(EarlyBefore, out var eb) || !TimeOnly.TryParse(LateFrom, out var lf))
         { Message = "Uhrzeiten bitte als HH:mm eingeben, z. B. 09:30."; return; }
         if (ot <= of) { Message = "Die Öffnung muss vor dem Ladenschluss liegen."; return; }
-        if (AccountAlert < AccountWarn) { Message = "Der Konto-Alarm darf nicht unter der Warnung liegen."; return; }
 
-        await branch.SaveConfigAsync(new BranchConfig
-        {
-            OpenFrom = of, OpenTo = ot, EarlyBefore = eb, LateFrom = lf, State = State,
-            MaxVacationParallel = (int)Math.Max(0, MaxVacation), WeekDiffWarn = Math.Max(0, WeekDiff),
-            AccountWarn = Math.Max(0, AccountWarn), AccountAlert = Math.Max(0, AccountAlert), MinFreeSundays = (int)Math.Max(0, MinFreeSundays),
-            CashSkill = CashSkill.Trim(), CloseSkill = CloseSkill.Trim(),
-            SalesDays = [.. Days.Select(d => d.SalesDay)],
-            MinStaff = [.. Days.Select(d => (int)Math.Max(0, d.MinStaff))],
-        });
+        // Auf einer Kopie der aktuellen Regeln arbeiten, damit eigene Regeln, Personenregeln und Prüf-Einstellungen erhalten bleiben.
+        var cfg = BranchConfig.FromJson(branch.Config.ToJson());
+        cfg.OpenFrom = of; cfg.OpenTo = ot; cfg.EarlyBefore = eb; cfg.LateFrom = lf; cfg.State = State;
+        cfg.SalesDays = [.. Days.Select(d => d.SalesDay)];
+        cfg.MinStaff = [.. Days.Select(d => (int)Math.Max(0, d.MinStaff))];
+        await branch.SaveConfigAsync(cfg);
         IsDirty = false;
         Message = "Gespeichert – gilt sofort für Plan, Wochen-Check, Tagesansicht und Urlaub.";
     }
