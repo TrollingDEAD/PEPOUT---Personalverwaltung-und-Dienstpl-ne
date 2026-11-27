@@ -152,6 +152,7 @@ public partial class EvaluationViewModel(WeekRepository weeks, BranchContext bra
 
         BuildAccounts(employees, year, today, cfg, Section, Initial);
         BuildFairness(employees, year, today, cfg, Section, Initial);
+        BuildHistory(employees, year, today, cfg, Section);
         await BuildDemandAsync(employees, cfg);
     }
 

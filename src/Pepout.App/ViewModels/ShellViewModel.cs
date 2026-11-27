@@ -40,7 +40,7 @@ public partial class ShellViewModel : ObservableObject
     private bool _syncing;
 
     public ShellViewModel(BranchContext branch, UiSettings ui, StartOptions start, UpdateService updates, ImportWorkflow import,
-        DashboardViewModel dashboard, PlanViewModel plan, DayViewModel day, StandardWeeksViewModel standard, WishesViewModel wishes,
+        DashboardViewModel dashboard, PlanViewModel plan, DayViewModel day, PersonPlanViewModel person, StandardWeeksViewModel standard, WishesViewModel wishes,
         SkillsViewModel skills, VacationViewModel vacation, SickViewModel sick, TimeTrackingViewModel time, EvaluationViewModel evaluation, PostingViewModel posting,
         EmployeesViewModel employees, SettingsViewModel settings)
     {
@@ -61,6 +61,7 @@ public partial class ShellViewModel : ObservableObject
             new("dashboard", "START", "Cockpit", SymbolRegular.Home24, dashboard),
             new("plan", "PLANEN", "Wochenplan", SymbolRegular.CalendarLtr24, plan),
             new("day", "PLANEN", "Tagesansicht", SymbolRegular.CalendarClock24, day),
+            new("person", "PLANEN", "Einzelplan", SymbolRegular.Person24, person),
             new("standard", "PLANEN", "Standardwochen", SymbolRegular.CalendarTemplate24, standard),
             new("wishes", "PLANEN", "Wünsche", SymbolRegular.HeartPulse24, wishes),
             new("skills", "PRÜFEN", "Fähigkeiten", SymbolRegular.Certificate24, skills),
@@ -75,6 +76,7 @@ public partial class ShellViewModel : ObservableObject
 
         dashboard.NavigateRequested += Navigate;
         employees.ShowInPlanRequested += name => { plan.Filter = name; Navigate("plan"); };
+        person.OpenPlanRequested += () => Navigate("plan");
         day.OpenPlanRequested += date => { plan.Monday = Pepout.Core.Planning.WeekMath.MondayOf(date); Navigate("plan"); };
         import.Imported += monday =>
         {

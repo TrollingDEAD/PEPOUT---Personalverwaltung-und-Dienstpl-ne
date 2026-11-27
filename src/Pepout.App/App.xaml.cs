@@ -40,6 +40,7 @@ public partial class App : Application
                 s.AddSingleton<PlanViewModel>();
                 s.AddSingleton<PostingViewModel>();
                 s.AddSingleton<DayViewModel>();
+                s.AddSingleton<PersonPlanViewModel>();
                 s.AddSingleton<StandardWeeksViewModel>();
                 s.AddSingleton<WishesViewModel>();
                 s.AddSingleton<SkillsViewModel>();

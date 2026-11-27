@@ -22,6 +22,7 @@
     <DataTemplate DataType="{x:Type vm:PlanViewModel}"><views:PlanView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:PostingViewModel}"><views:PostingView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:DayViewModel}"><views:DayView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:PersonPlanViewModel}"><views:PersonPlanView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:StandardWeeksViewModel}"><views:StandardWeeksView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:WishesViewModel}"><views:WishesView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:SkillsViewModel}"><views:SkillsView /></DataTemplate>

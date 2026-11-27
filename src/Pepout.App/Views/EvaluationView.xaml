@@ -62,6 +62,9 @@
         <RadioButton Style="{StaticResource PillRadio}" GroupName="EvalTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=2}">
           <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="PeopleCommunity24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Personalbedarf" /></StackPanel>
         </RadioButton>
+        <RadioButton Style="{StaticResource PillRadio}" GroupName="EvalTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=3}">
+          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="CalendarWeekNumbers24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Wochenverlauf" /></StackPanel>
+        </RadioButton>
       </StackPanel>
     </DockPanel>
 
@@ -77,6 +80,10 @@
       </ItemsControl>
       <ItemsControl ItemsSource="{Binding DemandKpis}" ItemTemplate="{StaticResource KpiChip}"
                     Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=2}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      </ItemsControl>
+      <ItemsControl ItemsSource="{Binding HistoryKpis}" ItemTemplate="{StaticResource KpiChip}"
+                    Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=3}">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       </ItemsControl>
     </Grid>
@@ -213,6 +220,11 @@
           </ItemsControl>
         </ScrollViewer>
       </DockPanel>
+    </Border>
+
+    <!-- ============================================================ 4. Wochenverlauf -->
+    <Border Style="{StaticResource Card}" Padding="0" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=3}">
+      <views:WeekHistoryGrid />
     </Border>
 
     <!-- ============================================================ 3. Personalbedarf -->
