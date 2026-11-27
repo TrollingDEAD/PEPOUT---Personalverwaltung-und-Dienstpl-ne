@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Windows;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +13,7 @@ namespace Pepout.App.ViewModels;
 
 public partial class StdCell(StandardWeeksViewModel vm, StdRow row, int day) : ObservableObject
 {
+    private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
     private ShiftEntry _entry = ShiftEntry.Unplanned;
     public StdRow Row { get; } = row;
     public int Day { get; } = day;
@@ -22,34 +25,62 @@ public partial class StdCell(StandardWeeksViewModel vm, StdRow row, int day) : O
         set => vm.TryEdit(this, value);
     }
 
+    public Brush Background => Palette.For(_entry, vm.Config);
+    public string HoursText => _entry.HasTimes ? _entry.NetHours.ToString("0.0", De) : "";
+
     public void Set(ShiftEntry e)
     {
         _entry = e;
-        OnPropertyChanged(nameof(Text));
+        Refresh();
     }
 
-    public void Refresh() => Application.Current.Dispatcher.BeginInvoke(() => OnPropertyChanged(nameof(Text)));
+    public void Refresh() => Application.Current.Dispatcher.BeginInvoke(() =>
+    {
+        OnPropertyChanged(nameof(Text));
+        OnPropertyChanged(nameof(Background));
+        OnPropertyChanged(nameof(HoursText));
+    });
 }
 
-public class StdRow(Employee employee)
+public partial class StdRow(Employee employee, string section, int sectionIndex) : ObservableObject
 {
     public Employee Employee { get; } = employee;
     public string Title => Employee.DisplayName;
+    public string Section { get; } = section;
+    public int SectionIndex { get; } = sectionIndex;
     public StdCell[] Cells { get; set; } = [];
+    public string Initial => string.IsNullOrWhiteSpace(Employee.LastName) ? "?" : Employee.LastName.Trim()[..1].ToUpperInvariant();
+    public string SubText => Employee.WeeklyHours > 0 ? $"Soll {Employee.WeeklyHours:0.#} Std" : "Aushilfe auf Abruf";
+
+    [ObservableProperty] private string _sumText = "";
+    [ObservableProperty] private string _deltaText = "";
+    [ObservableProperty] private double _hoursValue;
+    [ObservableProperty] private double _sollValue;
+    [ObservableProperty] private Brush _hoursBrush = Palette.Ok;
 }
 
 /// <summary>Typische Woche A und B je Person. Der Wochenplan füllt damit leere Felder.</summary>
 public partial class StandardWeeksViewModel(IDbContextFactory<PepoutDbContext> dbFactory, WeekRepository weeks, BranchContext branch, PlanViewModel plan)
     : ObservableObject, IPage
 {
+    private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
     private List<ShiftType> _templates = [];
 
-    public static IReadOnlyList<string> VariantList { get; } = ["A", "B"];
+    public BranchConfig Config => branch.Config;
     public ObservableCollection<StdRow> Rows { get; } = [];
-    [ObservableProperty] private string _variant = "A";
+    public CoverageCell[] Coverage { get; } = Enumerable.Range(0, 7).Select(_ => new CoverageCell()).ToArray();
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsA), nameof(IsB))] private string _variant = "A";
+    public bool IsA => Variant == "A";
+    public bool IsB => Variant == "B";
     [ObservableProperty] private string _message = "";
 
     public string[] DayHeads { get; } = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+
+    /// <summary>Raster muss neu aufgebaut werden (neue Daten, andere Variante).</summary>
+    public event Action? Rebuilt;
+
+    public string Summary => Rows.Count == 0 ? "" :
+        $"{Rows.Count} Personen · {Rows.Sum(r => r.HoursValue).ToString("0", De)} Std geplant · {Rows.Sum(r => r.Cells.Count(c => c.Entry.Kind != AssignmentKind.Unplanned))} Felder belegt";
 
     partial void OnVariantChanged(string value) => _ = LoadAsync();
 
@@ -63,11 +94,13 @@ public partial class StandardWeeksViewModel(IDbContextFactory<PepoutDbContext> d
         _templates = await db.ShiftTypes.AsNoTracking().Where(t => t.BranchId == branch.Id).ToListAsync();
         var ids = employees.Select(e => e.Id).ToList();
         var entries = await db.StandardWeek.AsNoTracking().Where(s => s.Variant == Variant && ids.Contains(s.EmployeeId)).ToListAsync();
+        var sections = employees.Select(e => e.Department?.Name ?? "Ohne Abteilung").Distinct().ToList();
 
         Rows.Clear();
         foreach (var e in employees)
         {
-            var row = new StdRow(e);
+            var name = e.Department?.Name ?? "Ohne Abteilung";
+            var row = new StdRow(e, name, sections.IndexOf(name));
             row.Cells = Enumerable.Range(0, 7).Select(d =>
             {
                 var c = new StdCell(this, row, d);
@@ -77,6 +110,45 @@ public partial class StandardWeeksViewModel(IDbContextFactory<PepoutDbContext> d
             }).ToArray();
             Rows.Add(row);
         }
+        Recompute();
+        Rebuilt?.Invoke();
+    }
+
+    /// <summary>Summen je Person und Besetzung je Tag neu berechnen.</summary>
+    private void Recompute()
+    {
+        var warn = Math.Max(0.5, Config.WeekDiffWarn);
+        foreach (var row in Rows)
+        {
+            var soll = row.Employee.WeeklyHours;
+            var hours = WeekHours.Calculate(row.Cells.Select(c => c.Entry), soll);
+            row.HoursValue = hours;
+            row.SollValue = soll;
+            row.SumText = hours == 0 && soll == 0 ? "" : soll > 0 ? $"{hours.ToString("0.0", De)} / {soll:0.#}" : hours.ToString("0.0", De);
+            var delta = hours - soll;
+            row.DeltaText = soll <= 0 ? "" : (delta > 0 ? "+" : "") + delta.ToString("0.0", De);
+            row.HoursBrush = soll <= 0 ? Palette.Ok : Math.Abs(delta) <= warn ? Palette.Ok : Math.Abs(delta) <= warn * 2.5 ? Palette.Warn : Palette.Error;
+        }
+
+        for (var d = 0; d < 7; d++)
+        {
+            int early = 0, mid = 0, late = 0, vac = 0;
+            foreach (var row in Rows)
+            {
+                var e = row.Cells[d].Entry;
+                if (e.Kind == AssignmentKind.Vacation) vac++;
+                if (e.Kind == AssignmentKind.Through) { early++; late++; continue; }
+                if (e.Kind != AssignmentKind.Work || row.Employee.Department is not { CountsAsSales: true }) continue;
+                switch (ShiftClassifier.Classify(e, Config))
+                {
+                    case ShiftClass.Early: early++; break;
+                    case ShiftClass.Late: late++; break;
+                    default: mid++; break;
+                }
+            }
+            Coverage[d].Early = early; Coverage[d].Mid = mid; Coverage[d].Late = late; Coverage[d].Vacation = vac;
+        }
+        OnPropertyChanged(nameof(Summary));
     }
 
     public void TryEdit(StdCell cell, string value)
@@ -90,7 +162,7 @@ public partial class StandardWeeksViewModel(IDbContextFactory<PepoutDbContext> d
         }
         Message = "";
         cell.Set(entry);
-        cell.Refresh();
+        Recompute();
         _ = SaveAsync(cell.Row.Employee.Id, cell.Day, entry);
     }
 
@@ -107,6 +179,9 @@ public partial class StandardWeeksViewModel(IDbContextFactory<PepoutDbContext> d
         }
         await db.SaveChangesAsync();
     }
+
+    [RelayCommand]
+    private void SetVariant(string v) => Variant = v;
 
     /// <summary>Übernimmt die im Wochenplan gezeigte Woche als Standardwoche der gewählten Variante.</summary>
     [RelayCommand]

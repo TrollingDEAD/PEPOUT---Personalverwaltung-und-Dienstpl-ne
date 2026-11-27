@@ -8,22 +8,36 @@ using Pepout.Data;
 
 namespace Pepout.App.ViewModels;
 
-public class SkillRow(Employee employee, string department, Dictionary<int, bool> has)
+public class SkillRow(Employee employee, string department, int sectionIndex, Dictionary<int, bool> has)
 {
     public Employee Employee { get; } = employee;
     public string Department { get; } = department;
+    public int SectionIndex { get; } = sectionIndex;
     public Dictionary<int, bool> Has { get; } = has;
 }
 
-/// <summary>Fähigkeiten und wer sie kann. Daraus prüft der Wochen-Check Kasse, Abschluss und Mindestanzahl.</summary>
+/// <summary>Eine Fähigkeit zum Bearbeiten.</summary>
+public partial class SkillItem : ObservableObject
+{
+    public int Id { get; set; }
+    public int SortOrder { get; set; }
+    [ObservableProperty] private string _name = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Short))] private double _minPresent;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HoldersText), nameof(Short))] private int _holders;
+    public string HoldersText => $"{Holders} {(Holders == 1 ? "Person" : "Personen")}";
+    public bool Short => MinPresent > 0 && Holders < MinPresent;
+}
+
+/// <summary>Fähigkeiten und wer sie kann. Daraus prüft der Wochen-Check Kasse, Abschluss und die Mindestanzahl je Fähigkeit.</summary>
 public partial class SkillsViewModel(IDbContextFactory<PepoutDbContext> dbFactory, BranchContext branch) : ObservableObject, IPage
 {
-    public ObservableCollection<Skill> Skills { get; } = [];
-    public ObservableCollection<SkillRow> Rows { get; } = [];
-
-    [ObservableProperty] private Skill? _selected;
+    [ObservableProperty] private int _tab;   // 0 Matrix, 1 Verwalten
     [ObservableProperty] private string _newName = "";
     [ObservableProperty] private string _message = "";
+
+    public ObservableCollection<SkillItem> Skills { get; } = [];
+    public ObservableCollection<SkillRow> Rows { get; } = [];
+    public ObservableCollection<StatChip> Stats { get; } = [];
 
     /// <summary>Spalten der Matrix müssen neu aufgebaut werden.</summary>
     public event Action? Rebuilt;
@@ -41,12 +55,31 @@ public partial class SkillsViewModel(IDbContextFactory<PepoutDbContext> dbFactor
         var ids = employees.Select(e => e.Id).ToList();
         var links = (await db.EmployeeSkills.AsNoTracking().Where(l => ids.Contains(l.EmployeeId)).ToListAsync())
             .Select(l => (l.EmployeeId, l.SkillId)).ToHashSet();
+        var sections = employees.Select(e => e.Department?.Name ?? "Ohne Abteilung").Distinct().ToList();
 
         Skills.Clear();
-        foreach (var s in skills) Skills.Add(s);
+        foreach (var s in skills)
+            Skills.Add(new SkillItem
+            {
+                Id = s.Id, Name = s.Name, MinPresent = s.MinPresent, SortOrder = s.SortOrder,
+                Holders = employees.Count(e => links.Contains((e.Id, s.Id))),
+            });
+
         Rows.Clear();
         foreach (var e in employees)
-            Rows.Add(new SkillRow(e, e.Department?.Name ?? "", skills.ToDictionary(s => s.Id, s => links.Contains((e.Id, s.Id)))));
+            Rows.Add(new SkillRow(e, e.Department?.Name ?? "Ohne Abteilung", sections.IndexOf(e.Department?.Name ?? "Ohne Abteilung"),
+                skills.ToDictionary(s => s.Id, s => links.Contains((e.Id, s.Id)))));
+
+        var cashName = branch.Config.CashSkill;
+        var uncovered = Skills.Count(s => s.Holders == 0);
+        var short_ = Skills.Count(s => s.Short);
+        Stats.Clear();
+        Stats.Add(new StatChip("Fähigkeiten", Skills.Count.ToString(), Palette.Mid));
+        Stats.Add(new StatChip("Ohne Qualifizierte", uncovered.ToString(), uncovered == 0 ? Palette.Ok : Palette.Warn));
+        Stats.Add(new StatChip("Unter Mindestanzahl", short_.ToString(), short_ == 0 ? Palette.Ok : Palette.Error));
+        if (Skills.FirstOrDefault(s => s.Name.Equals(cashName, StringComparison.OrdinalIgnoreCase)) is { } cash)
+            Stats.Add(new StatChip(cash.Name, cash.HoldersText, cash.Holders == 0 ? Palette.Error : Palette.Ok));
+
         Rebuilt?.Invoke();
     }
 
@@ -63,31 +96,41 @@ public partial class SkillsViewModel(IDbContextFactory<PepoutDbContext> dbFactor
         }
         NewName = "";
         Message = "Fähigkeit angelegt – in der Matrix ankreuzen, wer sie kann.";
+        Tab = 0;
         await LoadAsync();
     }
 
     [RelayCommand]
     private async Task SaveAsync()
     {
+        if (Skills.Any(s => string.IsNullOrWhiteSpace(s.Name)) ||
+            Skills.Select(s => s.Name.Trim().ToLowerInvariant()).Distinct().Count() != Skills.Count)
+        { Message = "Namen müssen eindeutig und nicht leer sein."; return; }
+
         await using (var db = await dbFactory.CreateDbContextAsync())
         {
-            db.Skills.UpdateRange(Skills);
+            foreach (var s in Skills)
+            {
+                var e = await db.Skills.FirstAsync(x => x.Id == s.Id);
+                e.Name = s.Name.Trim();
+                e.MinPresent = (int)Math.Max(0, s.MinPresent);
+            }
             await db.SaveChangesAsync();
         }
-        Message = "Gespeichert.";
+        Message = "Gespeichert – der Wochen-Check nutzt die neuen Mindestanzahlen sofort.";
         await LoadAsync();
     }
 
     [RelayCommand]
-    private async Task DeleteAsync()
+    private async Task DeleteAsync(SkillItem? skill)
     {
-        if (Selected is null) return;
-        var ask = MessageBox.Show($"Fähigkeit „{Selected.Name}“ löschen? Die Zuordnungen gehen verloren.", "Löschen",
+        if (skill is null) return;
+        var ask = MessageBox.Show($"Fähigkeit „{skill.Name}“ löschen? Die Zuordnungen gehen verloren.", "Löschen",
             MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (ask != MessageBoxResult.Yes) return;
         await using (var db = await dbFactory.CreateDbContextAsync())
         {
-            db.Skills.Remove(await db.Skills.FirstAsync(s => s.Id == Selected.Id));
+            db.Skills.Remove(await db.Skills.FirstAsync(s => s.Id == skill.Id));
             await db.SaveChangesAsync();
         }
         await LoadAsync();
@@ -95,11 +138,17 @@ public partial class SkillsViewModel(IDbContextFactory<PepoutDbContext> dbFactor
 
     public async Task ToggleAsync(SkillRow row, int skillId, bool on)
     {
-        await using var db = await dbFactory.CreateDbContextAsync();
-        var link = await db.EmployeeSkills.FirstOrDefaultAsync(l => l.EmployeeId == row.Employee.Id && l.SkillId == skillId);
-        if (on && link is null) db.EmployeeSkills.Add(new EmployeeSkill { EmployeeId = row.Employee.Id, SkillId = skillId });
-        if (!on && link is not null) db.EmployeeSkills.Remove(link);
-        await db.SaveChangesAsync();
+        await using (var db = await dbFactory.CreateDbContextAsync())
+        {
+            var link = await db.EmployeeSkills.FirstOrDefaultAsync(l => l.EmployeeId == row.Employee.Id && l.SkillId == skillId);
+            if (on && link is null) db.EmployeeSkills.Add(new EmployeeSkill { EmployeeId = row.Employee.Id, SkillId = skillId });
+            if (!on && link is not null) db.EmployeeSkills.Remove(link);
+            await db.SaveChangesAsync();
+        }
         row.Has[skillId] = on;
+        if (Skills.FirstOrDefault(s => s.Id == skillId) is { } skill)
+            skill.Holders += on ? 1 : -1;
+        Rebuilt?.Invoke();
     }
 }
+

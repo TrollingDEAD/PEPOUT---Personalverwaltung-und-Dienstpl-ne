@@ -2,64 +2,74 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:views="clr-namespace:Pepout.App.Views"
              xmlns:vm="clr-namespace:Pepout.App.ViewModels">
-  <DockPanel Margin="20,8,20,12">
+  <DockPanel Margin="20,6,20,12">
     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
       <TextBlock Text="Wünsche und Verfügbarkeit" FontSize="26" FontWeight="SemiBold" />
-      <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,0"
-                 Text="Links: feste Wunschtage je Wochentag (frei, nur Früh, nur Spät, nicht verfügbar). Rechts: einzelne Zeiträume für die gewählte Person. Der Wochen-Check markiert Verstöße, der Einspring-Vorschlag meidet „nicht verfügbar“." />
-      <TextBlock Text="{Binding Message}" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0" />
+      <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,0" TextWrapping="Wrap"
+                 Text="Links die festen Wunschtage je Wochentag, rechts einzelne Zeiträume der gewählten Person. Der Wochen-Check markiert Verstöße, der Einspring-Vorschlag meidet „nicht verfügbar“." />
+      <TextBlock Text="{Binding Message}" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"
+                 Visibility="{Binding Message.Length, Converter={StaticResource CountToVisibility}}" />
     </StackPanel>
 
-    <Border DockPanel.Dock="Right" Style="{StaticResource Card}" Width="470" Margin="12,0,0,0">
+    <!-- Zeiträume -->
+    <Border DockPanel.Dock="Right" Style="{StaticResource Card}" Width="400" Margin="12,0,0,0" Padding="0">
       <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"
-                   Text="{Binding SelectedRow.Title, StringFormat='Zeiträume: {0}', FallbackValue='Zeiträume'}" />
-        <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-          <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-            <DatePicker SelectedDate="{Binding FormFrom}" Width="130" Margin="0,0,8,0" />
-            <TextBlock Text="bis" VerticalAlignment="Center" Margin="0,0,8,0" />
-            <DatePicker SelectedDate="{Binding FormTo}" Width="130" />
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource SectionHeader}" Margin="16,14,16,8" Text="{Binding PanelTitle}" />
+
+        <!-- Neuer Zeitraum -->
+        <Border DockPanel.Dock="Bottom" Padding="16,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+          <StackPanel>
+            <TextBlock Text="Neuer Zeitraum" FontWeight="SemiBold" Margin="0,0,0,8" />
+            <Grid Margin="0,0,0,8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <DatePicker Grid.Column="0" SelectedDate="{Binding FormFrom}" SelectedDateFormat="Short" />
+              <TextBlock Grid.Column="1" Text="bis" VerticalAlignment="Center" Margin="10,0" />
+              <DatePicker Grid.Column="2" SelectedDate="{Binding FormTo}" SelectedDateFormat="Short" />
+            </Grid>
+            <ComboBox ItemsSource="{x:Static vm:WishesViewModel.DateKinds}" SelectedItem="{Binding FormKind}" HorizontalAlignment="Stretch" Margin="0,0,0,8" />
+            <ui:TextBox Text="{Binding FormNote, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Bemerkung (optional)" Margin="0,0,0,10" />
+            <ui:Button Content="Hinzufügen" Icon="{ui:SymbolIcon Add24}" Appearance="Primary" Command="{Binding AddDateCommand}" HorizontalAlignment="Stretch" />
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-            <ComboBox ItemsSource="{x:Static vm:WishesViewModel.DateKinds}" SelectedItem="{Binding FormKind}" Width="150" Margin="0,0,8,0" />
-            <ui:TextBox Text="{Binding FormNote}" PlaceholderText="Bemerkung" Width="270" />
-          </StackPanel>
-          <StackPanel Orientation="Horizontal">
-            <ui:Button Content="Hinzufügen" Icon="{ui:SymbolIcon Add24}" Appearance="Primary" Command="{Binding AddDateCommand}" Margin="0,0,8,0" />
-            <ui:Button Content="Löschen" Icon="{ui:SymbolIcon Delete24}" Command="{Binding DeleteDateCommand}" />
-          </StackPanel>
-        </StackPanel>
-        <DataGrid ItemsSource="{Binding Dates}" SelectedItem="{Binding SelectedDate}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Background="Transparent">
-          <DataGrid.Columns>
-            <DataGridTextColumn Header="Zeitraum" Binding="{Binding Period}" Width="190" />
-            <DataGridTextColumn Header="Art" Binding="{Binding Kind}" Width="120" />
-            <DataGridTextColumn Header="Bemerkung" Binding="{Binding Note}" Width="*" />
-          </DataGrid.Columns>
-        </DataGrid>
+        </Border>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <Grid>
+            <TextBlock Text="Keine Zeiträume eingetragen." Opacity="0.55" HorizontalAlignment="Center" Margin="0,30,0,0"
+                       Visibility="{Binding Dates.Count, Converter={StaticResource ZeroToVisibility}}" />
+            <ItemsControl ItemsSource="{Binding Dates}" Margin="12,0,12,8">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border CornerRadius="8" Padding="12,9" Margin="0,0,0,8" BorderThickness="1"
+                          Background="{DynamicResource ControlFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                    <DockPanel>
+                      <ui:Button DockPanel.Dock="Right" Icon="{ui:SymbolIcon Delete24}" ToolTip="Zeitraum löschen" VerticalAlignment="Center"
+                                 Command="{Binding DataContext.DeleteDateCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                      <Rectangle DockPanel.Dock="Left" Width="4" RadiusX="2" RadiusY="2" Fill="{Binding KindBrush}" Margin="0,0,10,0" />
+                      <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                          <TextBlock Text="{Binding Period}" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding DaysText}" Opacity="0.55" Margin="10,0,0,0" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Kind}" Foreground="{Binding KindBrush}" FontSize="12" />
+                        <TextBlock Text="{Binding Note}" Opacity="0.75" FontSize="12" TextWrapping="Wrap"
+                                   Visibility="{Binding Note.Length, Converter={StaticResource CountToVisibility}}" />
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Grid>
+        </ScrollViewer>
       </DockPanel>
     </Border>
 
-    <Border Style="{StaticResource Card}" Padding="4">
-      <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" AutoGenerateColumns="False" CanUserAddRows="False" Background="Transparent">
-        <DataGrid.Columns>
-          <DataGridTextColumn Header="Person" Binding="{Binding Title}" IsReadOnly="True" Width="190" />
-          <DataGridTemplateColumn Header="Mo" Width="*"><DataGridTemplateColumn.CellTemplate><DataTemplate>
-            <ComboBox ItemsSource="{x:Static vm:WishesViewModel.Labels}" SelectedItem="{Binding Cells[0].Label}" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="Di" Width="*"><DataGridTemplateColumn.CellTemplate><DataTemplate>
-            <ComboBox ItemsSource="{x:Static vm:WishesViewModel.Labels}" SelectedItem="{Binding Cells[1].Label}" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="Mi" Width="*"><DataGridTemplateColumn.CellTemplate><DataTemplate>
-            <ComboBox ItemsSource="{x:Static vm:WishesViewModel.Labels}" SelectedItem="{Binding Cells[2].Label}" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="Do" Width="*"><DataGridTemplateColumn.CellTemplate><DataTemplate>
-            <ComboBox ItemsSource="{x:Static vm:WishesViewModel.Labels}" SelectedItem="{Binding Cells[3].Label}" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="Fr" Width="*"><DataGridTemplateColumn.CellTemplate><DataTemplate>
-            <ComboBox ItemsSource="{x:Static vm:WishesViewModel.Labels}" SelectedItem="{Binding Cells[4].Label}" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="Sa" Width="*"><DataGridTemplateColumn.CellTemplate><DataTemplate>
-            <ComboBox ItemsSource="{x:Static vm:WishesViewModel.Labels}" SelectedItem="{Binding Cells[5].Label}" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="So" Width="*"><DataGridTemplateColumn.CellTemplate><DataTemplate>
-            <ComboBox ItemsSource="{x:Static vm:WishesViewModel.Labels}" SelectedItem="{Binding Cells[6].Label}" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-        </DataGrid.Columns>
-      </DataGrid>
+    <Border Style="{StaticResource Card}" Padding="0">
+      <views:WishGrid />
     </Border>
   </DockPanel>
 </UserControl>
