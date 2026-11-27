@@ -33,6 +33,7 @@ public partial class ShellViewModel : ObservableObject
     private readonly DayViewModel _day;
     private readonly EvaluationViewModel _evaluation;
     private readonly VacationViewModel _vacation;
+    private readonly EmployeesViewModel _employeesVm;
     private readonly UpdateService _updates;
     private bool _syncing;
 
@@ -46,6 +47,7 @@ public partial class ShellViewModel : ObservableObject
         _day = day;
         _evaluation = evaluation;
         _vacation = vacation;
+        _employeesVm = employees;
         _ui = ui;
         _updates = updates;
         Plan = plan;
@@ -67,6 +69,7 @@ public partial class ShellViewModel : ObservableObject
         ];
 
         dashboard.NavigateRequested += Navigate;
+        employees.ShowInPlanRequested += name => { plan.Filter = name; Navigate("plan"); };
         day.OpenPlanRequested += date => { plan.Monday = Pepout.Core.Planning.WeekMath.MondayOf(date); Navigate("plan"); };
         import.Imported += monday =>
         {
@@ -130,7 +133,7 @@ public partial class ShellViewModel : ObservableObject
         await _branch.LoadAsync(_ui.LastBranchId);
         RefreshBranches();
         if (_start.Date is { } d) { Plan.Monday = Pepout.Core.Planning.WeekMath.MondayOf(d); _day.Day = d.ToDateTime(TimeOnly.MinValue); }
-        if (_start.Tab is { } tab) { _evaluation.Tab = tab; _vacation.Tab = tab; }
+        if (_start.Tab is { } tab) { _evaluation.Tab = tab; _vacation.Tab = tab; _employeesVm.Tab = tab; }
         if (_start.Mode is { } mode) _vacation.ViewMode = mode;
         if (_start.Date is { } sd) _vacation.Month = new DateOnly(sd.Year, sd.Month, 1);
         Selected = Items.FirstOrDefault(i => i.Key == _start.Page) ?? Items[0];
