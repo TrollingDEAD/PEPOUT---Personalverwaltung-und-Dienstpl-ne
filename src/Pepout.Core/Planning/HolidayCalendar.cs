@@ -39,7 +39,12 @@ public static class HolidayCalendar
         return d;
     }
 
-    public static IReadOnlyDictionary<DateOnly, string> For(int year, string state)
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int, string), IReadOnlyDictionary<DateOnly, string>> Cache = new();
+
+    public static IReadOnlyDictionary<DateOnly, string> For(int year, string state) =>
+        Cache.GetOrAdd((year, (state ?? "").ToUpperInvariant()), key => Compute(key.Item1, key.Item2));
+
+    private static IReadOnlyDictionary<DateOnly, string> Compute(int year, string state)
     {
         var s = (state ?? "").ToUpperInvariant();
         var easter = Easter(year);

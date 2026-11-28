@@ -57,7 +57,9 @@ public static class VacationImpactAnalyzer
         foreach (var date in days.Distinct().OrderBy(d => d))
         {
             var dayIndex = VacationRules.DayIndex(date);
-            var min = cfg.MinStaff[dayIndex];
+            var prof = cfg.ProfileFor(date);
+            if (prof.Closed) continue;
+            var min = prof.MinStaff;
             var away = assignments.Where(a => a.Date == date && Away.Contains(a.Kind)).Select(a => a.EmployeeId).ToHashSet();
 
             bool Available(Employee e) =>
@@ -73,7 +75,7 @@ public static class VacationImpactAnalyzer
                     issues.Add(new ImpactIssue(date, $"knapp: {available.Count} Verkaufskräfte für Früh und Spät (Minimum {min} je Schicht)", CheckSeverity.Warning));
             }
 
-            if (cfg.MinStaff[dayIndex] <= 0) continue;   // Ruhetag: keine Fähigkeitsprüfung
+            if (min <= 0) continue;   // Ruhetag: keine Fähigkeitsprüfung
 
             if (cash is not null)
             {

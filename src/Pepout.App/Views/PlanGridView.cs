@@ -150,11 +150,12 @@ public class PlanGridView : UserControl
         {
             var date = vm.Monday.AddDays(d);
             var isToday = d == vm.TodayIndex;
-            var closed = !cfg.SalesDays[d];
+            var profile = cfg.ProfileFor(date);
+            var closed = profile.Closed || !cfg.SalesDays[d];
             var cell = Cell(Palette.KeyHeader);
             if (isToday) cell.Background = Palette.AccentTint(0.22);
 
-            string? badge = vm.Holidays.TryGetValue(date, out var holiday) ? holiday : closed ? "Ruhetag" : null;
+            string? badge = profile.Label ?? (vm.Holidays.TryGetValue(date, out var holiday) ? holiday : closed ? "Ruhetag" : null);
             var top = new StackPanel
             {
                 Orientation = Orientation.Horizontal,

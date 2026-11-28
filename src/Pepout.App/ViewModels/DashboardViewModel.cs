@@ -149,7 +149,8 @@ public partial class DashboardViewModel : ObservableObject, IPage
         var working = todays.Where(a => a.IsWork).OrderBy(a => a.Start).ThenBy(a => byId[a.EmployeeId].LastName).ToList();
         var sick = todays.Count(a => a.Kind == AssignmentKind.Sick);
         var vacToday = todays.Count(a => a.Kind == AssignmentKind.Vacation);
-        IsClosedToday = cfg.MinStaff[todayIdx] <= 0 && !cfg.SalesDays[todayIdx];
+        var todayProfile = cfg.ProfileFor(today);
+        IsClosedToday = todayProfile.Closed;
 
         OnDuty.Clear();
         foreach (var a in working)
@@ -165,7 +166,7 @@ public partial class DashboardViewModel : ObservableObject, IPage
         // Zeitstrahl der Besetzung heute
         var slots = SlotCoverage.Slots(cfg);
         var counts = SlotCoverage.Count(monday, data[0].Assignments, byId, cfg)[todayIdx];
-        var min = cfg.MinStaff[todayIdx];
+        var min = todayProfile.Closed ? 0 : todayProfile.MinStaff;
         var peak = Math.Max(1, Math.Max(counts.DefaultIfEmpty(0).Max(), min));
         TodaySlots.Clear();
         for (var i = 0; i < slots.Count; i++)
@@ -258,7 +259,8 @@ public partial class DashboardViewModel : ObservableObject, IPage
             var dayAssignments = wd.Assignments.Where(a => a.Date == date).ToList();
             var abs = dayAssignments.Count(a => a.ToEntry().IsAbsence);
             var dayGaps = results[wk].Where(r => r.Key is "staffing" or "cash" or "close" or "skills").SelectMany(r => r.Items).Count(it => it.Date == date);
-            var dmin = cfg.MinStaff[idx];
+            var dayProfile = cfg.ProfileFor(date);
+            var dmin = dayProfile.Closed ? 0 : dayProfile.MinStaff;
             var anyWork = dayAssignments.Any(a => a.IsWork);
             Brush status = dmin <= 0 || !anyWork ? Palette.Mid : dayGaps > 0 ? Palette.Error : Palette.Ok;
             var title = i == 0 ? "Heute" : i == 1 ? "Morgen" : date.ToString("ddd dd.MM.", De);

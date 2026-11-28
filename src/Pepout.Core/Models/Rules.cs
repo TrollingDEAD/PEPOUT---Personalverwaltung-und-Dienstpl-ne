@@ -25,6 +25,24 @@ public class CustomRule
     public int Count { get; set; } = 1;
 }
 
+/// <summary>Ein Tag mit abweichender Öffnung: geschlossen, andere Zeiten oder andere Mindestbesetzung (z. B. verkaufsoffener Sonntag, Heiligabend).</summary>
+public class DayOverride
+{
+    public DateOnly Date { get; set; }
+    public bool Closed { get; set; }
+    public TimeOnly? From { get; set; }
+    public TimeOnly? To { get; set; }
+    /// <summary>null = Mindestbesetzung des Wochentags.</summary>
+    public int? MinStaff { get; set; }
+    public string Note { get; set; } = "";
+}
+
+/// <summary>So ist ein Tag tatsächlich geöffnet: berücksichtigt Ruhetage, Feiertage und abweichende Tage.</summary>
+public record DayProfile(bool Closed, TimeOnly From, TimeOnly To, int MinStaff, string? Label)
+{
+    public bool Contains(TimeOnly slot) => slot >= From && slot < To;
+}
+
 /// <summary>Einstellung einer eingebauten Prüfung: ausschalten oder die Schwere ändern.</summary>
 public class CheckSetting
 {

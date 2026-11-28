@@ -580,11 +580,12 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
         var bars = new SlotBarInfo[7][];
         for (var d = 0; d < 7; d++)
         {
-            var min = cfg.MinStaff[d];
+            var prof = cfg.ProfileFor(Monday.AddDays(d));
+            var min = prof.Closed ? 0 : prof.MinStaff;
             var peak = Math.Max(1, Math.Max(counts[d].DefaultIfEmpty(0).Max(), min));
             bars[d] = [.. Enumerable.Range(0, slots.Count).Select(i => new SlotBarInfo(
                 counts[d][i] == 0 ? 2 : Math.Max(3, 26.0 * counts[d][i] / peak),
-                min <= 0 ? Palette.Mid : counts[d][i] < min ? Palette.Error : Palette.Ok,
+                min <= 0 || !prof.Contains(slots[i]) ? Palette.Mid : counts[d][i] < min ? Palette.Error : Palette.Ok,
                 $"{slots[i]:HH\\:mm}: {counts[d][i]} anwesend" + (min > 0 ? $" (Minimum {min})" : "")))];
         }
         DayBars = bars;

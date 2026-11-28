@@ -111,7 +111,12 @@ public static class Demand
         var emp = employees.ToDictionary(e => e.Id);
         var counts = SlotCoverage.Count(monday, assignments, emp, cfg);
         var days = Enumerable.Range(0, 7)
-            .Select(d => new DemandDay(d, cfg.MinStaff[d] * slots.Count * 0.5, counts[d].Sum() * 0.5))
+            .Select(d =>
+            {
+                var prof = cfg.ProfileFor(monday.AddDays(d));
+                var open = prof.Closed ? 0 : slots.Count(s => prof.Contains(s));
+                return new DemandDay(d, prof.MinStaff * open * 0.5, counts[d].Sum() * 0.5);
+            })
             .ToList();
         var contract = employees.Where(e => e.Department is { CountsAsSales: true }).Sum(e => e.WeeklyHours);
         var required = days.Sum(d => d.Required);

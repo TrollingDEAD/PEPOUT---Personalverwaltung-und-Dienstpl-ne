@@ -116,12 +116,58 @@
                 <TextBlock Text="Bundesland" Style="{StaticResource FieldLabel}" />
                 <ComboBox ItemsSource="{Binding States}" DisplayMemberPath="Value" SelectedValuePath="Key" SelectedValue="{Binding State}" Width="260" HorizontalAlignment="Left" />
               </StackPanel>
+              <CheckBox Content="An gesetzlichen Feiertagen ist geschlossen (Mindestbesetzung entfällt)" IsChecked="{Binding ClosedOnHolidays}" Margin="0,0,0,10" />
               <ItemsControl ItemsSource="{Binding HolidayChips}">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
                     <Border CornerRadius="12" Padding="10,3" Margin="0,0,6,6" Background="{DynamicResource ControlFillColorSecondaryBrush}">
                       <TextBlock Text="{Binding}" FontSize="12" />
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource SettingsCard}">
+            <StackPanel>
+              <DockPanel>
+                <ui:Button DockPanel.Dock="Right" Content="Tag hinzufügen" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddOverrideCommand}" />
+                <TextBlock Text="Abweichende Tage" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
+              </DockPanel>
+              <TextBlock Style="{StaticResource CardNote}"
+                         Text="Einzelne Tage, an denen anders geöffnet ist: geschlossen (z. B. Inventur) oder andere Zeiten und Besetzung (z. B. verkaufsoffener Sonntag, Heiligabend bis 14 Uhr). Prüfungen und Urlaubszählung richten sich danach." />
+              <TextBlock Text="Noch keine abweichenden Tage." Style="{StaticResource CaptionText}" Margin="0,0,0,4"
+                         Visibility="{Binding Overrides.Count, Converter={StaticResource ZeroToVisibility}}" />
+              <ItemsControl ItemsSource="{Binding Overrides}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Padding="0,10">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="150" /><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <DatePicker Grid.Column="0" SelectedDate="{Binding Date}" SelectedDateFormat="Short" Margin="0,0,10,0" />
+                        <ComboBox Grid.Column="1" SelectedIndex="{Binding Mode, Mode=TwoWay}" Margin="0,0,10,0" HorizontalAlignment="Stretch">
+                          <ComboBoxItem Content="geschlossen" />
+                          <ComboBoxItem Content="andere Öffnung" />
+                        </ComboBox>
+                        <ui:TextBox Grid.Column="2" Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Grund, z. B. Inventur" Margin="0,0,10,0" />
+                        <ui:Button Grid.Column="3" Icon="{ui:SymbolIcon Delete24}" Appearance="Transparent" ToolTip="Tag entfernen"
+                                   Command="{Binding DataContext.RemoveOverrideCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                        <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,8,0,0"
+                                    Visibility="{Binding IsOpenSpecial, Converter={StaticResource BoolToVisibility}}">
+                          <TextBlock Text="von" VerticalAlignment="Center" Margin="0,0,6,0" />
+                          <ui:TextBox Text="{Binding FromText, UpdateSourceTrigger=LostFocus}" PlaceholderText="Standard" Width="90" />
+                          <TextBlock Text="bis" VerticalAlignment="Center" Margin="10,0,6,0" />
+                          <ui:TextBox Text="{Binding ToText, UpdateSourceTrigger=LostFocus}" PlaceholderText="Standard" Width="90" />
+                          <TextBlock Text="Mindestbesetzung" VerticalAlignment="Center" Margin="18,0,6,0" />
+                          <ui:NumberBox Value="{Binding MinStaff, Mode=TwoWay}" Minimum="0" Maximum="30" SmallChange="1" MaxDecimalPlaces="0" SpinButtonPlacementMode="Inline" Width="120" />
+                          <TextBlock Text="(0 = wie der Wochentag)" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                        </StackPanel>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                      </Grid>
                     </Border>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>

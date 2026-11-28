@@ -68,6 +68,28 @@ public class BranchConfig
     /// <summary>Verbindliche Regeln einzelner Personen.</summary>
     public List<PersonRule> PersonRules { get; set; } = [];
 
+    /// <summary>An gesetzlichen Feiertagen ist geschlossen (Mindestbesetzung entfällt), sofern nichts anderes eingetragen ist.</summary>
+    public bool ClosedOnHolidays { get; set; } = true;
+
+    /// <summary>Tage mit abweichender Öffnung (geschlossen, andere Zeiten, andere Besetzung).</summary>
+    public List<DayOverride> DayOverrides { get; set; } = [];
+
+    /// <summary>Tatsächliche Öffnung eines Tages.</summary>
+    public DayProfile ProfileFor(DateOnly date)
+    {
+        var idx = ((int)date.DayOfWeek + 6) % 7;
+        var o = DayOverrides.FirstOrDefault(x => x.Date == date);
+        if (o is not null)
+        {
+            if (o.Closed) return new DayProfile(true, OpenFrom, OpenTo, 0, string.IsNullOrWhiteSpace(o.Note) ? "geschlossen" : o.Note);
+            var min = o.MinStaff ?? (MinStaff[idx] > 0 ? MinStaff[idx] : MinStaff.Max());
+            return new DayProfile(false, o.From ?? OpenFrom, o.To ?? OpenTo, min, string.IsNullOrWhiteSpace(o.Note) ? "abweichende Öffnung" : o.Note);
+        }
+        if (ClosedOnHolidays && Planning.HolidayCalendar.For(date.Year, State).TryGetValue(date, out var holiday))
+            return new DayProfile(true, OpenFrom, OpenTo, 0, holiday);
+        return new DayProfile(MinStaff[idx] <= 0, OpenFrom, OpenTo, MinStaff[idx], null);
+    }
+
     public PersonRule? RuleFor(int employeeId) => PersonRules.FirstOrDefault(r => r.EmployeeId == employeeId);
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = false };
@@ -83,6 +105,7 @@ public class BranchConfig
             if (c.MinStaff.Length != 7) c.MinStaff = [.. c.MinStaff.Concat(Enumerable.Repeat(0, 7)).Take(7)];
             if (c.SalesDays.Length != 7) c.SalesDays = [.. c.SalesDays.Concat(Enumerable.Repeat(false, 7)).Take(7)];
             c.CustomRules ??= [];
+            c.DayOverrides ??= [];
             c.CheckSettings ??= [];
             c.PersonRules ??= [];
             foreach (var r in c.CustomRules) if (r.Days is not { Length: 7 }) r.Days = [.. (r.Days ?? []).Concat(Enumerable.Repeat(false, 7)).Take(7)];

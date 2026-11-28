@@ -73,7 +73,8 @@ public partial class DayViewModel(WeekRepository weeks, IDbContextFactory<Pepout
         {
             var parts = new List<string> { $"KW {WeekMath.IsoWeek(Date)}" };
             if (HolidayCalendar.For(Date.Year, branch.Config.State).TryGetValue(Date, out var h)) parts.Add(h);
-            if (!branch.Config.SalesDays[VacationRules.DayIndex(Date)]) parts.Add("Ruhetag");
+            if (branch.Config.ProfileFor(Date) is { Closed: true } closedProfile && !parts.Any()) parts.Add(closedProfile.Label ?? "Ruhetag");
+            else if (branch.Config.ProfileFor(Date).Label is { } special) parts.Add(special);
             return string.Join("  ·  ", parts);
         }
     }
@@ -95,7 +96,7 @@ public partial class DayViewModel(WeekRepository weeks, IDbContextFactory<Pepout
     /// <summary>Je Halbstunde: ist jemand mit der Kassen-Fähigkeit da? Null, wenn die Filiale keine Kassenprüfung nutzt.</summary>
     public bool[]? CashPresent { get; private set; }
 
-    public int Min => branch.Config.MinStaff[DayIndex];
+    public int Min => branch.Config.ProfileFor(Date) is { Closed: false } p ? p.MinStaff : 0;
 
     public event Action? Rebuilt;
 
@@ -160,7 +161,7 @@ public partial class DayViewModel(WeekRepository weeks, IDbContextFactory<Pepout
         Available.Clear();
         var workingIds = work.Select(a => a.EmployeeId).ToHashSet();
         var absentIds = _data.Assignments.Where(a => a.Date == Date && a.ToEntry().IsAbsence).Select(a => a.EmployeeId).ToHashSet();
-        var closed = !cfg.SalesDays[DayIndex] && cfg.MinStaff[DayIndex] <= 0;
+        var closed = cfg.ProfileFor(Date).Closed;
         ShowAvailable = !closed && work.Count > 0;   // an Ruhetagen und ungeplanten Tagen wäre die Liste nur Lärm
         foreach (var e in ShowAvailable
                      ? _data.Employees.Where(e => e.Department is { CountsAsSales: true } && !workingIds.Contains(e.Id) && !absentIds.Contains(e.Id))
@@ -214,7 +215,7 @@ public partial class DayViewModel(WeekRepository weeks, IDbContextFactory<Pepout
         var byId = _data.Employees.ToDictionary(e => e.Id);
         var slots = SlotCoverage.Slots(cfg);
         var idx = DayIndex;
-        IsClosed = !cfg.SalesDays[idx] && cfg.MinStaff[idx] <= 0;
+        IsClosed = cfg.ProfileFor(Date).Closed;
 
         Counts = SlotCoverage.Count(ctx.Monday, ctx.Assignments, byId, cfg)[idx];
 

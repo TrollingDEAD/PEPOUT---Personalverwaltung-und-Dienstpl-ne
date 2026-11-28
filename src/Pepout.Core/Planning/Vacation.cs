@@ -38,6 +38,7 @@ public static class VacationRules
         var holidays = new Dictionary<int, IReadOnlyDictionary<DateOnly, string>>();
         for (var d = from; d <= to; d = d.AddDays(1))
         {
+            if (c.DayOverrides.Any(o => o.Date == d && o.Closed)) continue;
             if (!IsSalesDay(d, c)) continue;
             if (!holidays.TryGetValue(d.Year, out var h)) holidays[d.Year] = h = HolidayCalendar.For(d.Year, c.State);
             if (h.ContainsKey(d)) continue;

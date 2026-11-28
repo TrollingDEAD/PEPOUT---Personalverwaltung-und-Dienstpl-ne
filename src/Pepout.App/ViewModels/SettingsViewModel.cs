@@ -29,6 +29,25 @@ public partial class DayRule(SettingsViewModel host, string name) : ObservableOb
     partial void OnMinStaffChanged(double value) => host.MarkDirty();
 }
 
+/// <summary>Ein Tag mit abweichender Öffnung in den Einstellungen.</summary>
+public partial class OverrideRow(SettingsViewModel host) : ObservableObject
+{
+    [ObservableProperty] private DateTime _date = DateTime.Today.AddDays(1);
+    /// <summary>0 = geschlossen, 1 = andere Öffnung.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsOpenSpecial))] private int _mode;
+    [ObservableProperty] private string _fromText = "";
+    [ObservableProperty] private string _toText = "";
+    [ObservableProperty] private double _minStaff;
+    [ObservableProperty] private string _note = "";
+    public bool IsOpenSpecial => Mode == 1;
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        host.MarkDirty();
+    }
+}
+
 /// <summary>Eine Schichtvorlage; das Kürzel (z. B. "1") wird im Plan statt der Uhrzeit getippt.</summary>
 public partial class ShiftRow : ObservableObject
 {
@@ -100,6 +119,8 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
     public string Version => updates.IsInstalled ? $"Version {updates.CurrentVersion}" : "Entwicklungsversion (nicht installiert)";
     public string RepoText => RepoUrl.Replace("https://", "");
     public ObservableCollection<BackupItem> Backups { get; } = [];
+    public ObservableCollection<OverrideRow> Overrides { get; } = [];
+    [ObservableProperty] private bool _closedOnHolidays = true;
     [ObservableProperty] private string _updateStatus = "";
     [ObservableProperty] private bool _updateAvailable;
     [ObservableProperty] private int _themeIndex;
@@ -108,7 +129,7 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
     // Felder, deren Änderung als "ungespeichert" gilt
     private static readonly HashSet<string> ConfigProps =
     [
-        nameof(OpenFrom), nameof(OpenTo), nameof(State), nameof(EarlyBefore), nameof(LateFrom),
+        nameof(OpenFrom), nameof(OpenTo), nameof(State), nameof(EarlyBefore), nameof(LateFrom), nameof(ClosedOnHolidays),
     ];
 
     public void MarkDirty() { if (!_loading) IsDirty = true; }
@@ -144,6 +165,14 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
         State = c.State;
         EarlyBefore = c.EarlyBefore.ToString("HH\\:mm");
         LateFrom = c.LateFrom.ToString("HH\\:mm");
+        ClosedOnHolidays = c.ClosedOnHolidays;
+        Overrides.Clear();
+        foreach (var o in c.DayOverrides.OrderBy(o => o.Date))
+            Overrides.Add(new OverrideRow(this)
+            {
+                Date = o.Date.ToDateTime(TimeOnly.MinValue), Mode = o.Closed ? 0 : 1, Note = o.Note,
+                FromText = o.From?.ToString("HH\\:mm") ?? "", ToText = o.To?.ToString("HH\\:mm") ?? "", MinStaff = o.MinStaff ?? 0,
+            });
 
         Days.Clear();
         for (var i = 0; i < 7; i++)
@@ -207,10 +236,44 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
         var cfg = BranchConfig.FromJson(branch.Config.ToJson());
         cfg.OpenFrom = of; cfg.OpenTo = ot; cfg.EarlyBefore = eb; cfg.LateFrom = lf; cfg.State = State;
         cfg.SalesDays = [.. Days.Select(d => d.SalesDay)];
+        cfg.ClosedOnHolidays = ClosedOnHolidays;
+        var overrides = new List<DayOverride>();
+        foreach (var o in Overrides)
+        {
+            TimeOnly? from = null, to = null;
+            if (o.Mode == 1)
+            {
+                if (o.FromText.Trim().Length > 0) { if (!TimeOnly.TryParse(o.FromText, out var f)) { Message = $"{o.Date:dd.MM.yyyy}: Beginn bitte als HH:mm angeben."; return; } from = f; }
+                if (o.ToText.Trim().Length > 0) { if (!TimeOnly.TryParse(o.ToText, out var t)) { Message = $"{o.Date:dd.MM.yyyy}: Ende bitte als HH:mm angeben."; return; } to = t; }
+                if ((from ?? of) >= (to ?? ot)) { Message = $"{o.Date:dd.MM.yyyy}: Der Beginn muss vor dem Ende liegen."; return; }
+            }
+            overrides.Add(new DayOverride
+            {
+                Date = DateOnly.FromDateTime(o.Date), Closed = o.Mode == 0, From = from, To = to, Note = o.Note.Trim(),
+                MinStaff = o.Mode == 1 && o.MinStaff > 0 ? (int)o.MinStaff : null,
+            });
+        }
+        if (overrides.GroupBy(o => o.Date).Any(g => g.Count() > 1)) { Message = "Ein Datum ist mehrfach unter „Abweichende Tage“ eingetragen."; return; }
+        cfg.DayOverrides = [.. overrides.OrderBy(o => o.Date)];
         cfg.MinStaff = [.. Days.Select(d => (int)Math.Max(0, d.MinStaff))];
         await branch.SaveConfigAsync(cfg);
         IsDirty = false;
         Message = "Gespeichert – gilt sofort für Plan, Wochen-Check, Tagesansicht und Urlaub.";
+    }
+
+    [RelayCommand]
+    private void AddOverride()
+    {
+        Overrides.Add(new OverrideRow(this));
+        MarkDirty();
+    }
+
+    [RelayCommand]
+    private void RemoveOverride(OverrideRow? row)
+    {
+        if (row is null) return;
+        Overrides.Remove(row);
+        MarkDirty();
     }
 
     [RelayCommand]

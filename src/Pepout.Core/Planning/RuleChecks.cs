@@ -55,7 +55,7 @@ public static partial class WeekChecker
         var holidays = HolidayCalendar.For(ctx.Monday.Year, ctx.Config.State)
             .Concat(ctx.Monday.AddDays(6).Year != ctx.Monday.Year ? HolidayCalendar.For(ctx.Monday.AddDays(6).Year, ctx.Config.State) : [])
             .GroupBy(k => k.Key).ToDictionary(g => g.Key, g => g.First().Value);
-        var items = ctx.Assignments.Where(a => Works(a) && holidays.ContainsKey(a.Date))
+        var items = ctx.Assignments.Where(a => Works(a) && holidays.ContainsKey(a.Date) && ctx.Config.ProfileFor(a.Date).Closed)
             .Select(a => new CheckItem(a.EmployeeId, a.Date,
                 $"{Name(emp, a.EmployeeId)}, {Days[a.Date.DayNumber - ctx.Monday.DayNumber]}: arbeitet am Feiertag ({holidays[a.Date]})"))
             .ToList();
@@ -155,6 +155,8 @@ public static partial class WeekChecker
             {
                 if (rule.Days.Length != 7 || !rule.Days[d]) continue;
                 var date = ctx.Monday.AddDays(d);
+                var profile = ctx.Config.ProfileFor(date);
+                if (profile.Closed && profile.Label is not null) continue;   // Feiertag oder eingetragener Schließtag
                 var window = Enumerable.Range(0, slots.Count).Where(i => slots[i] >= rule.From && slots[i] < rule.To).ToList();
                 for (var k = 0; k < window.Count; k++)
                 {

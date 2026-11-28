@@ -168,13 +168,14 @@ public static partial class WeekChecker
         var total = 0;
         for (var d = 0; d < 7; d++)
         {
-            if (ctx.Config.MinStaff[d] <= 0) continue;
+            var prof = ctx.Config.ProfileFor(ctx.Monday.AddDays(d));
+            if (prof.Closed || prof.MinStaff <= 0) continue;
             for (var i = 0; i < slots.Count; i++)
             {
-                if (!lacking(d, i)) continue;
+                if (!prof.Contains(slots[i]) || !lacking(d, i)) continue;
                 var from = i;
                 total++;
-                while (i + 1 < slots.Count && lacking(d, i + 1)) { i++; total++; }
+                while (i + 1 < slots.Count && prof.Contains(slots[i + 1]) && lacking(d, i + 1)) { i++; total++; }
                 var date = ctx.Monday.AddDays(d);
                 items.Add(new CheckItem(null, date, text(d, from, i), new Gap(date, slots[from], slots[i].AddMinutes(30), skill)));
             }
@@ -187,11 +188,11 @@ public static partial class WeekChecker
         var slots = SlotCoverage.Slots(ctx.Config);
         var counts = SlotCoverage.Count(ctx.Monday, ctx.Assignments, emp, ctx.Config);
         var (items, total) = Ranges(ctx,
-            (d, i) => counts[d][i] < ctx.Config.MinStaff[d],
+            (d, i) => counts[d][i] < ctx.Config.ProfileFor(ctx.Monday.AddDays(d)).MinStaff,
             (d, from, to) =>
             {
                 var worst = Enumerable.Range(from, to - from + 1).Min(i => counts[d][i]);
-                return $"{Days[d]} {Hm(slots[from])}–{Hm(slots[to].AddMinutes(30))}: nur {worst} von {ctx.Config.MinStaff[d]}";
+                return $"{Days[d]} {Hm(slots[from])}–{Hm(slots[to].AddMinutes(30))}: nur {worst} von {ctx.Config.ProfileFor(ctx.Monday.AddDays(d)).MinStaff}";
             });
         return new CheckResult("staffing", "Besetzung unter Minimum (Halbstd.)",
             total == 0 ? CheckSeverity.Ok : CheckSeverity.Error, items, total);
@@ -222,13 +223,14 @@ public static partial class WeekChecker
         var items = new List<CheckItem>();
         for (var d = 0; d < 7; d++)
         {
-            if (ctx.Config.MinStaff[d] <= 0) continue;
             var date = ctx.Monday.AddDays(d);
+            var prof = ctx.Config.ProfileFor(date);
+            if (prof.Closed || prof.MinStaff <= 0) continue;
             var covered = ctx.Assignments.Any(a => a.Date == date && a.IsWork && ctx.X.Has(a.EmployeeId, skill.Id)
-                                                   && a.End!.Value >= ctx.Config.OpenTo && a.End.Value > a.Start!.Value);
+                                                   && a.End!.Value >= prof.To && a.End.Value > a.Start!.Value);
             if (!covered)
                 items.Add(new CheckItem(null, date, $"{Days[d]}: niemand mit „{skill.Name}“ bis Ladenschluss",
-                    new Gap(date, ctx.Config.LateFrom, ctx.Config.OpenTo, skill.Name)));
+                    new Gap(date, ctx.Config.LateFrom < prof.To ? ctx.Config.LateFrom : prof.From, prof.To, skill.Name)));
         }
         return Make("close", "Abschluss fehlt (Tage)", CheckSeverity.Warning, items);
     }
@@ -241,13 +243,14 @@ public static partial class WeekChecker
         {
             for (var d = 0; d < 7; d++)
             {
-                if (ctx.Config.MinStaff[d] <= 0) continue;
                 var date = ctx.Monday.AddDays(d);
+                var prof = ctx.Config.ProfileFor(date);
+                if (prof.Closed || prof.MinStaff <= 0) continue;
                 var n = ctx.Assignments.Where(a => a.Date == date && a.IsWork && ctx.X.Has(a.EmployeeId, skill.Id))
                     .Select(a => a.EmployeeId).Distinct().Count();
                 if (n < skill.MinPresent)
                     items.Add(new CheckItem(null, date, $"{Days[d]}: „{skill.Name}“ nur {n} von {skill.MinPresent}",
-                        new Gap(date, ctx.Config.OpenFrom, ctx.Config.OpenTo, skill.Name)));
+                        new Gap(date, prof.From, prof.To, skill.Name)));
             }
         }
         return Make("skills", "Fähigkeit unter Minimum", CheckSeverity.Warning, items);
