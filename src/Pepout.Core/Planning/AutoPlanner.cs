@@ -4,7 +4,18 @@ using Pepout.Core.Rules;
 namespace Pepout.Core.Planning;
 
 /// <param name="FromStandard">True: aus der Standardwoche, false: Lücke geschlossen.</param>
-public record AutoChange(int EmployeeId, DateOnly Date, ShiftEntry Entry, string Reason, bool FromStandard);
+public record AutoChange(int EmployeeId, DateOnly Date, ShiftEntry Entry, string Reason, bool FromStandard, string Why = "");
+
+public enum AutoStrategy { Balanced, HoursFirst, FairAndWishes }
+
+/// <summary>Kennzahlen zum Vergleichen von Planungsvarianten.</summary>
+/// <param name="OpenGaps">Lücken, die niemand füllen konnte.</param>
+/// <param name="HoursDeviation">Summe der Abweichungen vom Soll in Stunden (kleiner ist besser).</param>
+/// <param name="WishConflicts">Eingetragene Dienste, bei denen ein weicher Wunsch nicht erfüllt wird.</param>
+/// <param name="BurdenSpread">Unterschied zwischen der meist- und der wenigstbelasteten Person bei Spät- und Wochenenddiensten.</param>
+public record AutoPlanMetrics(int OpenGaps, double HoursDeviation, int WishConflicts, int BurdenSpread);
+
+public record AutoPlanVariant(string Name, string Description, AutoPlanResult Result, AutoPlanMetrics Metrics);
 
 /// <param name="Skipped">Standardwochen-Einträge, die wegen Wünschen oder Regeln nicht übernommen wurden.</param>
 /// <param name="Open">Lücken, für die niemand passend gefunden wurde.</param>
@@ -24,7 +35,64 @@ public static class AutoPlanner
     private static readonly string[] Days = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
     private static readonly TimeSpan MaxChunk = TimeSpan.FromHours(8.5);
 
-    public static AutoPlanResult Fill(WeekContext ctx, IEnumerable<(int EmployeeId, int Day, ShiftEntry Entry)> standard, int maxSteps = 80)
+    /// <summary>Drei Planungsvarianten mit Kennzahlen: ausgewogen, Stunden zuerst, fair und wunschfreundlich.</summary>
+    public static IReadOnlyList<AutoPlanVariant> Variants(WeekContext ctx, IReadOnlyList<(int EmployeeId, int Day, ShiftEntry Entry)> standard)
+    {
+        var defs = new[]
+        {
+            (AutoStrategy.Balanced, "Ausgewogen", "Beste Eignung nach Stunden bis zum Soll, Wünschen und Ruhezeit."),
+            (AutoStrategy.HoursFirst, "Stunden zuerst", "Bevorzugt Personen mit den meisten offenen Soll-Stunden: gleicht Konten schnell aus."),
+            (AutoStrategy.FairAndWishes, "Fair und wunschfreundlich", "Bevorzugt Personen ohne Wunschkonflikt und mit bisher wenigen Spät- und Wochenenddiensten."),
+        };
+        return [.. defs.Select(d =>
+        {
+            var result = Fill(ctx, standard, strategy: d.Item1);
+            return new AutoPlanVariant(d.Item2, d.Item3, result, Measure(ctx, result));
+        })];
+    }
+
+    /// <summary>Kennzahlen eines Ergebnisses: Lücken, Soll-Abweichung, Wunschkonflikte, Verteilung der Spät- und Wochenenddienste.</summary>
+    public static AutoPlanMetrics Measure(WeekContext ctx, AutoPlanResult result)
+    {
+        var all = ctx.Assignments.ToList();
+        foreach (var c in result.Changes)
+        {
+            var a = new ShiftAssignment { EmployeeId = c.EmployeeId, Date = c.Date };
+            a.Apply(c.Entry);
+            all.Add(a);
+        }
+        double deviation = 0;
+        foreach (var e in ctx.Employees.Where(e => e.WeeklyHours > 0))
+            deviation += Math.Abs(WeekHours.Calculate(all.Where(a => a.EmployeeId == e.Id).Select(a => a.ToEntry()), e.WeeklyHours) - e.WeeklyHours);
+
+        var burden = ctx.Employees.Where(e => e.Department is { CountsAsSales: true } && e.WeeklyHours > 0)
+            .Select(e => Burden(ctx, all, e.Id)).DefaultIfEmpty(0).ToList();
+        var wishConflicts = result.Changes.Count(c => c.Why.Contains("wünscht", StringComparison.OrdinalIgnoreCase));
+        return new AutoPlanMetrics(result.Open.Count, Math.Round(deviation, 1), wishConflicts, burden.Max() - burden.Min());
+    }
+
+    private static int Burden(WeekContext ctx, IEnumerable<ShiftAssignment> all, int employeeId) =>
+        all.Count(a => a.EmployeeId == employeeId && a.IsWork &&
+                       (a.Date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || ShiftClassifier.Classify(a.ToEntry(), ctx.Config) == ShiftClass.Late));
+
+    private static IEnumerable<Candidate> Rank(IEnumerable<Candidate> candidates, AutoStrategy strategy, WeekContext ctx, List<ShiftAssignment> current)
+    {
+        switch (strategy)
+        {
+            case AutoStrategy.HoursFirst:
+                return candidates.OrderByDescending(c => c.Employee.WeeklyHours - WeekHours.Calculate(current.Where(a => a.EmployeeId == c.Employee.Id).Select(a => a.ToEntry()), c.Employee.WeeklyHours))
+                    .ThenByDescending(c => c.Score);
+            case AutoStrategy.FairAndWishes:
+                var all = ctx.Prior.Concat(current).ToList();
+                return candidates.OrderBy(c => c.Notes.Count(n => n.Contains("wünscht", StringComparison.OrdinalIgnoreCase) || n.Contains("Wunsch", StringComparison.OrdinalIgnoreCase)))
+                    .ThenBy(c => Burden(ctx, all, c.Employee.Id)).ThenByDescending(c => c.Score);
+            default:
+                return candidates;
+        }
+    }
+
+    public static AutoPlanResult Fill(WeekContext ctx, IEnumerable<(int EmployeeId, int Day, ShiftEntry Entry)> standard, int maxSteps = 80,
+        AutoStrategy strategy = AutoStrategy.Balanced)
     {
         var current = ctx.Assignments.ToList();
         var changes = new List<AutoChange>();
@@ -47,7 +115,7 @@ public static class AutoPlanner
                 continue;
             }
             current.Add(hypo);
-            changes.Add(new AutoChange(e.Id, date, s.Entry, "Standardwoche", true));
+            changes.Add(new AutoChange(e.Id, date, s.Entry, "Standardwoche", true, "Entspricht der Standardwoche der Person"));
         }
 
         // 2. Lücken schließen
@@ -60,7 +128,7 @@ public static class AutoPlanner
             var (result, item) = pick.Value;
             var gap = Trim(item.Gap!);
 
-            var best = ReplacementFinder.Find(gap, c2)
+            var best = Rank(ReplacementFinder.Find(gap, c2), strategy, ctx, current)
                 .Where(c => c.Employee.WeeklyHours > 0 && c.Employee.Department is not { CountsAsSales: false })
                 .Where(c => !current.Any(a => a.EmployeeId == c.Employee.Id && a.Date == gap.Date))   // nie ein vorhandenes Feld überschreiben
                 .Where(c =>
@@ -75,7 +143,8 @@ public static class AutoPlanner
             var a = new ShiftAssignment { EmployeeId = best.Employee.Id, Date = gap.Date };
             a.Apply(best.Proposed);
             current.Add(a);
-            changes.Add(new AutoChange(best.Employee.Id, gap.Date, best.Proposed, $"{result.Title}: {item.Text}", false));
+            var why = best.Info + (best.Notes.Count > 0 ? " · " + string.Join(", ", best.Notes) : "");
+            changes.Add(new AutoChange(best.Employee.Id, gap.Date, best.Proposed, $"{result.Title}: {item.Text}", false, why));
         }
 
         var open = WeekChecker.Run(ctx with { Assignments = current })

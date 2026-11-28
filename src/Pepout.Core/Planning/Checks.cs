@@ -99,12 +99,17 @@ public record CheckResult(string Key, string Title, CheckSeverity Severity, IRea
 }
 
 /// <summary>Zusätzliche Stammdaten für die Prüfung: Fähigkeiten und Wünsche.</summary>
+/// <summary>Eine befristete Qualifikation: ab diesem Tag gilt sie nicht mehr.</summary>
+public record SkillExpiry(int EmployeeId, int SkillId, DateOnly On);
+
 public record WeekExtras(
     IReadOnlyList<Skill> Skills,
     IReadOnlyDictionary<int, IReadOnlySet<int>> SkillsByEmployee,
     IReadOnlyList<WishDay> WishDays,
-    IReadOnlyList<WishDate> WishDates)
+    IReadOnlyList<WishDate> WishDates,
+    IReadOnlyList<SkillExpiry>? Expiries = null)
 {
+    public IReadOnlyList<SkillExpiry> Expiring => Expiries ?? [];
     public static readonly WeekExtras Empty = new([], new Dictionary<int, IReadOnlySet<int>>(), [], []);
 
     public bool Has(int employeeId, int skillId) =>
@@ -143,6 +148,8 @@ public static partial class WeekChecker
             HolidayWork(ctx, emp),
             TraineeAlone(ctx),
             PersonRules(ctx, emp),
+            LateThenEarly(ctx, emp),
+            Expiry(ctx, emp),
         ]);
         return [.. builtIn, .. CustomRuleChecks(ctx)];
     }
@@ -151,7 +158,7 @@ public static partial class WeekChecker
     public static IReadOnlyList<CheckResult> RunPersonRules(WeekContext ctx)
     {
         var emp = ctx.Employees.ToDictionary(e => e.Id);
-        return ApplySettings(ctx.Config, [Consecutive(ctx, emp), HolidayWork(ctx, emp), PersonRules(ctx, emp)]);
+        return ApplySettings(ctx.Config, [Consecutive(ctx, emp), HolidayWork(ctx, emp), PersonRules(ctx, emp), LateThenEarly(ctx, emp)]);
     }
 
     private static CheckResult Make(string key, string title, CheckSeverity bad, List<CheckItem> items) =>

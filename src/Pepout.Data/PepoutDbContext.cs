@@ -19,6 +19,11 @@ public class PepoutDbContext(DbContextOptions<PepoutDbContext> options) : DbCont
     public DbSet<WishDate> WishDates => Set<WishDate>();
     public DbSet<StandardWeekEntry> StandardWeek => Set<StandardWeekEntry>();
     public DbSet<TimeBooking> TimeBookings => Set<TimeBooking>();
+    public DbSet<EmployeeContract> Contracts => Set<EmployeeContract>();
+    public DbSet<PlanPublication> Publications => Set<PlanPublication>();
+    public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
+    public DbSet<AppUser> Users => Set<AppUser>();
+    public DbSet<SwapOffer> SwapOffers => Set<SwapOffer>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -83,6 +88,29 @@ public class PepoutDbContext(DbContextOptions<PepoutDbContext> options) : DbCont
         });
 
         b.Entity<WishDate>().HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+
+        b.Entity<EmployeeContract>(e =>
+        {
+            e.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.EmployeeId, x.ValidFrom });
+        });
+
+        b.Entity<PlanPublication>(e =>
+        {
+            e.Ignore(x => x.Snapshot);
+            e.HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.BranchId, x.WeekStart, x.Version }).IsUnique();
+        });
+
+        b.Entity<AuditEntry>().HasIndex(x => x.At);
+        b.Entity<AppUser>().HasIndex(x => x.Name).IsUnique();
+
+        b.Entity<SwapOffer>(e =>
+        {
+            e.Ignore(x => x.Interested);
+            e.HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+        });
 
         b.Entity<TimeBooking>(e =>
         {

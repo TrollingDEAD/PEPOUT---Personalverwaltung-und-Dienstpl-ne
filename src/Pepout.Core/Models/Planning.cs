@@ -18,6 +18,8 @@ public class EmployeeSkill
     public int Id { get; set; }
     public int EmployeeId { get; set; }
     public int SkillId { get; set; }
+    /// <summary>Qualifikation gilt nur bis zu diesem Tag (z. B. Ersthelfer, Gabelstapler). null = unbefristet.</summary>
+    public DateOnly? ExpiresOn { get; set; }
 }
 
 public enum VacationStatus { Open = 0, Approved = 1, Rejected = 2 }

@@ -185,7 +185,7 @@ public partial class CheckViewModel(string key) : ObservableObject
     {
         ["staffing"] = "Besetzung", ["cash"] = "Kasse", ["close"] = "Abschluss", ["skills"] = "Fähigkeiten", ["breaks"] = "Pausen",
         ["law"] = "Arbeitszeit", ["vacation"] = "Urlaub", ["target"] = "Soll", ["empty"] = "Ohne Eintrag", ["wishes"] = "Wünsche",
-        ["consecutive"] = "Am Stück", ["holiday"] = "Feiertag", ["trainee"] = "Azubi", ["person"] = "Personen",
+        ["consecutive"] = "Am Stück", ["sequence"] = "Spät→Früh", ["expiry"] = "Ablauf", ["holiday"] = "Feiertag", ["trainee"] = "Azubi", ["person"] = "Personen",
     };
 
     public string Key { get; } = key;

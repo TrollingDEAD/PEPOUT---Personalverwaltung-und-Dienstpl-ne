@@ -116,6 +116,8 @@ public partial class RulesViewModel(BranchContext branch, WeekRepository weeks, 
         ("consecutive", "Zu viele Tage am Stück", "Mehr Arbeitstage hintereinander als erlaubt, auch über den Wochenwechsel.", "Warnung"),
         ("holiday", "Arbeit an Feiertagen", "Jemand ist an einem gesetzlichen Feiertag eingeplant.", "Warnung"),
         ("trainee", "Azubi allein im Laden", "Zu einer Zeit steht ein Azubi ohne ausgebildete Verkaufskraft im Laden.", "Warnung"),
+        ("sequence", "Spät gefolgt von Früh", "Jemand hat nach einem Spätdienst am nächsten Tag Frühdienst (auch wenn die Ruhezeit reicht).", "Warnung"),
+        ("expiry", "Qualifikation abgelaufen", "Eine befristete Qualifikation ist abgelaufen oder läuft diese Woche ab. Abgelaufene zählen in den Prüfungen nicht mehr.", "Warnung"),
         ("person", "Personenregeln verletzt", "Verbindliche Regeln einer Person (siehe Reiter Personen).", "Fehler"),
     ];
 

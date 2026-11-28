@@ -71,6 +71,12 @@ public class BranchConfig
     /// <summary>An gesetzlichen Feiertagen ist geschlossen (Mindestbesetzung entfällt), sofern nichts anderes eingetragen ist.</summary>
     public bool ClosedOnHolidays { get; set; } = true;
 
+    /// <summary>Zuschläge für die Abrechnung (Sonntag, Feiertag, Zeitfenster).</summary>
+    public List<SurchargeRule> Surcharges { get; set; } = [];
+
+    /// <summary>Wöchentliches Personalkosten-Budget in Euro (0 = keines).</summary>
+    public double WeeklyBudget { get; set; }
+
     /// <summary>Tage mit abweichender Öffnung (geschlossen, andere Zeiten, andere Besetzung).</summary>
     public List<DayOverride> DayOverrides { get; set; } = [];
 
@@ -106,6 +112,7 @@ public class BranchConfig
             if (c.SalesDays.Length != 7) c.SalesDays = [.. c.SalesDays.Concat(Enumerable.Repeat(false, 7)).Take(7)];
             c.CustomRules ??= [];
             c.DayOverrides ??= [];
+            c.Surcharges ??= [];
             c.CheckSettings ??= [];
             c.PersonRules ??= [];
             foreach (var r in c.CustomRules) if (r.Days is not { Length: 7 }) r.Days = [.. (r.Days ?? []).Concat(Enumerable.Repeat(false, 7)).Take(7)];

@@ -49,6 +49,38 @@ public static partial class WeekChecker
         return Make("consecutive", "Zu viele Tage am Stück", CheckSeverity.Warning, items);
     }
 
+    /// <summary>Spätdienst und am nächsten Tag Frühdienst: rechtlich oft erlaubt, aber für viele eine Zumutung.</summary>
+    private static CheckResult LateThenEarly(WeekContext ctx, Dictionary<int, Employee> emp)
+    {
+        var items = new List<CheckItem>();
+        var all = ctx.Prior.Concat(ctx.Assignments).Where(a => a.IsWork && a.ToEntry().Kind == AssignmentKind.Work).ToList();
+        foreach (var a in ctx.Assignments.Where(a => a.IsWork && a.ToEntry().Kind == AssignmentKind.Work))
+        {
+            if (ShiftClassifier.Classify(a.ToEntry(), ctx.Config) != ShiftClass.Early) continue;
+            var before = all.FirstOrDefault(p => p.EmployeeId == a.EmployeeId && p.Date == a.Date.AddDays(-1));
+            if (before is null || ShiftClassifier.Classify(before.ToEntry(), ctx.Config) != ShiftClass.Late) continue;
+            items.Add(new CheckItem(a.EmployeeId, a.Date,
+                $"{Name(emp, a.EmployeeId)}, {Days[a.Date.DayNumber - ctx.Monday.DayNumber]}: Früh direkt nach Spät am Vortag"));
+        }
+        return Make("sequence", "Spät gefolgt von Früh", CheckSeverity.Warning, items);
+    }
+
+    /// <summary>Abgelaufene oder diese Woche ablaufende Qualifikationen.</summary>
+    private static CheckResult Expiry(WeekContext ctx, Dictionary<int, Employee> emp)
+    {
+        var items = new List<CheckItem>();
+        var end = ctx.Monday.AddDays(6);
+        foreach (var x in ctx.X.Expiring.Where(x => emp.ContainsKey(x.EmployeeId) && x.On <= end))
+        {
+            var skill = ctx.X.Skills.FirstOrDefault(s => s.Id == x.SkillId)?.Name ?? "Qualifikation";
+            var text = x.On < ctx.Monday
+                ? $"{emp[x.EmployeeId].DisplayName}: „{skill}“ abgelaufen seit {x.On:dd.MM.yyyy}"
+                : $"{emp[x.EmployeeId].DisplayName}: „{skill}“ läuft am {x.On:dd.MM.yyyy} ab";
+            items.Add(new CheckItem(x.EmployeeId, null, text));
+        }
+        return Make("expiry", "Qualifikation abgelaufen", CheckSeverity.Warning, items);
+    }
+
     /// <summary>Arbeit an gesetzlichen Feiertagen.</summary>
     private static CheckResult HolidayWork(WeekContext ctx, Dictionary<int, Employee> emp)
     {
@@ -118,6 +150,23 @@ public static partial class WeekChecker
         return Make("person", "Personenregeln verletzt", CheckSeverity.Error, items);
     }
 
+    private static CheckResult MaxAbsentCheck(WeekContext ctx, CustomRule rule, string key, string title, CheckSeverity severity)
+    {
+        var away = new[] { AssignmentKind.Vacation, AssignmentKind.Sick, AssignmentKind.School, AssignmentKind.Seminar, AssignmentKind.Free };
+        var scope = ctx.Employees.Where(e => string.IsNullOrWhiteSpace(rule.Department)
+            || string.Equals(e.Department?.Name, rule.Department, StringComparison.OrdinalIgnoreCase)).Select(e => e.Id).ToHashSet();
+        var items = new List<CheckItem>();
+        for (var d = 0; d < 7; d++)
+        {
+            if (rule.Days.Length != 7 || !rule.Days[d]) continue;
+            var date = ctx.Monday.AddDays(d);
+            var n = ctx.Assignments.Count(a => a.Date == date && scope.Contains(a.EmployeeId) && away.Contains(a.Kind));
+            if (n > rule.Count)
+                items.Add(new CheckItem(null, date, $"{Days[d]}: {n} gleichzeitig abwesend{(string.IsNullOrWhiteSpace(rule.Department) ? "" : $" ({rule.Department})")}, erlaubt {rule.Count}"));
+        }
+        return new CheckResult(key, title, items.Count == 0 ? CheckSeverity.Ok : severity, items);
+    }
+
     /// <summary>Ein Prüfpunkt je selbst definierter Regel.</summary>
     private static IEnumerable<CheckResult> CustomRuleChecks(WeekContext ctx)
     {
@@ -129,6 +178,12 @@ public static partial class WeekChecker
             var key = "rule:" + rule.Id;
             var title = string.IsNullOrWhiteSpace(rule.Name) ? "Eigene Regel" : rule.Name;
             var severity = rule.Strict ? CheckSeverity.Error : CheckSeverity.Warning;
+
+            if (rule.Type == CustomRuleType.MaxAbsent)
+            {
+                yield return MaxAbsentCheck(ctx, rule, key, title, severity);
+                continue;
+            }
 
             Skill? skill = null;
             if (rule.Type == CustomRuleType.MinSkill)

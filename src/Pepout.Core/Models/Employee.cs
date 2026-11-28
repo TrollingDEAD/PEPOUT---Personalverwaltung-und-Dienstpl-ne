@@ -21,6 +21,12 @@ public class Employee
     /// <summary>Stundenkonto-Übertrag zum Jahresbeginn.</summary>
     public double CarryHours { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>Brutto-Stundenlohn für Kostenplanung und Verdienstgrenzen (0 = nicht hinterlegt).</summary>
+    public double HourlyRate { get; set; }
+    /// <summary>Monatliche Verdienstgrenze, z. B. bei Minijob (0 = keine).</summary>
+    public double MonthlyEarningsLimit { get; set; }
+    public DateOnly? ProbationEnd { get; set; }
+    public DateOnly? ContractEnd { get; set; }
 
     public string FullName => $"{LastName}, {FirstName}";
 

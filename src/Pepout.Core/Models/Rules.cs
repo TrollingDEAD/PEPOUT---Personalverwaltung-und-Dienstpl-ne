@@ -6,6 +6,8 @@ public enum CustomRuleType
     MinSkill,
     /// <summary>In diesem Zeitfenster müssen mindestens N Verkaufskräfte anwesend sein.</summary>
     MinStaff,
+    /// <summary>Höchstens N Personen (einer Abteilung oder alle) dürfen gleichzeitig abwesend sein (Urlaub, Krank, Frei, Schule, Seminar).</summary>
+    MaxAbsent,
 }
 
 /// <summary>Eine selbst definierte Regel der Filiale, z. B. "Samstag 10–18 Uhr mindestens 1 Person mit Kasse".</summary>
@@ -22,7 +24,21 @@ public class CustomRule
     public TimeOnly From { get; set; } = new(9, 30);
     public TimeOnly To { get; set; } = new(20, 0);
     public string Skill { get; set; } = "";
+    /// <summary>Nur für MaxAbsent: Abteilung, leer = alle.</summary>
+    public string Department { get; set; } = "";
     public int Count { get; set; } = 1;
+}
+
+public enum SurchargeKind { Sunday, Holiday, TimeWindow }
+
+/// <summary>Zuschlagsregel für die Abrechnung, z. B. Sonntag 50 %, Feiertag 100 %, Spätdienst 20–24 Uhr 25 %. Die Werte richten sich nach Tarif- oder Arbeitsvertrag.</summary>
+public class SurchargeRule
+{
+    public string Name { get; set; } = "";
+    public SurchargeKind Kind { get; set; }
+    public TimeOnly From { get; set; } = new(20, 0);
+    public TimeOnly To { get; set; } = new(23, 59);
+    public double Percent { get; set; }
 }
 
 /// <summary>Ein Tag mit abweichender Öffnung: geschlossen, andere Zeiten oder andere Mindestbesetzung (z. B. verkaufsoffener Sonntag, Heiligabend).</summary>

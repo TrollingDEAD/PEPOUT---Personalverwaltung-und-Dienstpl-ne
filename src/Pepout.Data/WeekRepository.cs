@@ -56,15 +56,20 @@ public class WeekRepository(IDbContextFactory<PepoutDbContext> dbFactory)
 
         var skills = await db.Skills.AsNoTracking().Where(s => s.BranchId == branchId).OrderBy(s => s.SortOrder).ToListAsync();
         var links = await db.EmployeeSkills.AsNoTracking().Where(l => ids.Contains(l.EmployeeId)).ToListAsync();
-        var byEmployee = links.GroupBy(l => l.EmployeeId)
+        // Abgelaufene Qualifikationen gelten nicht mehr; Ablaufdaten kommen separat für die Prüfung mit
+        var valid = links.Where(l => l.ExpiresOn is null || l.ExpiresOn >= monday).ToList();
+        var byEmployee = valid.GroupBy(l => l.EmployeeId)
             .ToDictionary(g => g.Key, g => (IReadOnlySet<int>)g.Select(l => l.SkillId).ToHashSet());
+        var expiries = links.Where(l => l.ExpiresOn is not null).Select(l => new SkillExpiry(l.EmployeeId, l.SkillId, l.ExpiresOn!.Value)).ToList();
         var wishDays = await db.WishDays.AsNoTracking().Where(w => ids.Contains(w.EmployeeId)).ToListAsync();
         var wishDates = await db.WishDates.AsNoTracking().Where(w => ids.Contains(w.EmployeeId) && w.To >= monday && w.From <= end).ToListAsync();
+        var contracts = await db.Contracts.AsNoTracking().Where(c => ids.Contains(c.EmployeeId)).ToListAsync();
+        ContractRules.Apply(employees, contracts, monday);
 
         var before = await db.Assignments.AsNoTracking()
             .Where(a => ids.Contains(a.EmployeeId) && a.Date >= monday.AddDays(-7) && a.Date < monday).ToListAsync();
 
-        return new WeekData(employees, assignments, notes, templates, new WeekExtras(skills, byEmployee, wishDays, wishDates), before);
+        return new WeekData(employees, assignments, notes, templates, new WeekExtras(skills, byEmployee, wishDays, wishDates, expiries), before);
     }
 
     /// <summary>Alle Einträge eines Zeitraums für die Personen einer Filiale (für Auswertungen).</summary>
@@ -102,11 +107,13 @@ public class WeekRepository(IDbContextFactory<PepoutDbContext> dbFactory)
         var ids = await db.Employees.AsNoTracking().Where(e => e.BranchId == branchId && e.IsActive).Select(e => e.Id).ToListAsync();
         var skills = await db.Skills.AsNoTracking().Where(s => s.BranchId == branchId).OrderBy(s => s.SortOrder).ToListAsync();
         var links = await db.EmployeeSkills.AsNoTracking().Where(l => ids.Contains(l.EmployeeId)).ToListAsync();
-        var byEmployee = links.GroupBy(l => l.EmployeeId)
+        var valid = links.Where(l => l.ExpiresOn is null || l.ExpiresOn >= from).ToList();
+        var byEmployee = valid.GroupBy(l => l.EmployeeId)
             .ToDictionary(g => g.Key, g => (IReadOnlySet<int>)g.Select(l => l.SkillId).ToHashSet());
+        var expiries = links.Where(l => l.ExpiresOn is not null).Select(l => new SkillExpiry(l.EmployeeId, l.SkillId, l.ExpiresOn!.Value)).ToList();
         var wishDays = await db.WishDays.AsNoTracking().Where(w => ids.Contains(w.EmployeeId)).ToListAsync();
         var wishDates = await db.WishDates.AsNoTracking().Where(w => ids.Contains(w.EmployeeId) && w.To >= from && w.From <= to).ToListAsync();
-        return new WeekExtras(skills, byEmployee, wishDays, wishDates);
+        return new WeekExtras(skills, byEmployee, wishDays, wishDates, expiries);
     }
 
     public async Task<IReadOnlyList<Employee>> LoadEmployeesAsync(int branchId, bool onlyActive = true)
