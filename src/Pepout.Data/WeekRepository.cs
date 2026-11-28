@@ -95,6 +95,20 @@ public class WeekRepository(IDbContextFactory<PepoutDbContext> dbFactory)
             .OrderBy(b => b.Date).ThenBy(b => b.Start).ToListAsync();
     }
 
+    /// <summary>Fähigkeiten und Wünsche für einen Zeitraum (z. B. zur Prüfung von Urlaubsanträgen).</summary>
+    public async Task<WeekExtras> LoadExtrasAsync(int branchId, DateOnly from, DateOnly to)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var ids = await db.Employees.AsNoTracking().Where(e => e.BranchId == branchId && e.IsActive).Select(e => e.Id).ToListAsync();
+        var skills = await db.Skills.AsNoTracking().Where(s => s.BranchId == branchId).OrderBy(s => s.SortOrder).ToListAsync();
+        var links = await db.EmployeeSkills.AsNoTracking().Where(l => ids.Contains(l.EmployeeId)).ToListAsync();
+        var byEmployee = links.GroupBy(l => l.EmployeeId)
+            .ToDictionary(g => g.Key, g => (IReadOnlySet<int>)g.Select(l => l.SkillId).ToHashSet());
+        var wishDays = await db.WishDays.AsNoTracking().Where(w => ids.Contains(w.EmployeeId)).ToListAsync();
+        var wishDates = await db.WishDates.AsNoTracking().Where(w => ids.Contains(w.EmployeeId) && w.To >= from && w.From <= to).ToListAsync();
+        return new WeekExtras(skills, byEmployee, wishDays, wishDates);
+    }
+
     public async Task<IReadOnlyList<Employee>> LoadEmployeesAsync(int branchId, bool onlyActive = true)
     {
         await using var db = await dbFactory.CreateDbContextAsync();

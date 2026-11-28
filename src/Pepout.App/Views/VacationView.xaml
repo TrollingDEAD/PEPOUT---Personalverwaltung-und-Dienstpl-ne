@@ -143,6 +143,10 @@
                         <ItemsControl ItemsSource="{Binding Chips}" ItemTemplate="{StaticResource ChipTemplate}">
                           <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         </ItemsControl>
+                        <TextBlock Text="{Binding ImpactText}" Foreground="{Binding ImpactBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
+                                   Visibility="{Binding HasImpact, Converter={StaticResource BoolToVisibility}}" />
+                        <TextBlock Text="{Binding Alternatives}" Style="{StaticResource CaptionText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Visibility="{Binding HasAlternatives, Converter={StaticResource BoolToVisibility}}" />
                       </StackPanel>
                     </DockPanel>
                   </Border>
@@ -206,6 +210,8 @@
                 <ItemsControl ItemsSource="{Binding PreviewChips}" ItemTemplate="{StaticResource ChipTemplate}">
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 </ItemsControl>
+                <TextBlock Text="{Binding PreviewImpact}" Style="{StaticResource CaptionText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Visibility="{Binding PreviewImpact.Length, Converter={StaticResource CountToVisibility}}" />
               </StackPanel>
             </Border>
 

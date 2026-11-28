@@ -32,12 +32,32 @@ public partial class PlanView : UserControl
     {
         Unhook();
         _vm = DataContext as PlanViewModel;
-        if (_vm is not null) _vm.FocusRequested += OnFocusRequested;
+        if (_vm is not null)
+        {
+            _vm.FocusRequested += OnFocusRequested;
+            _vm.PendingRequested += OnPending;
+            Dispatcher.BeginInvoke(OnPending, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+    }
+
+    private void OnPending()
+    {
+        if (_vm is null) return;
+        if (_vm.PendingGap is { } gap)
+        {
+            _vm.ClearPending();
+            new ReplacementWindow(gap, _vm.FindReplacements(gap), c => _vm.AssignAsync(c, gap.Date)) { Owner = Window.GetWindow(this) }.ShowDialog();
+        }
+        else if (_vm.PendingFocus is { } focus)
+        {
+            _vm.ClearPending();
+            Dispatcher.BeginInvoke(() => PlanGrid.FocusEmployeeDay(focus.EmployeeId, focus.Date), System.Windows.Threading.DispatcherPriority.Background);
+        }
     }
 
     private void Unhook()
     {
-        if (_vm is not null) _vm.FocusRequested -= OnFocusRequested;
+        if (_vm is not null) { _vm.FocusRequested -= OnFocusRequested; _vm.PendingRequested -= OnPending; }
         _vm = null;
     }
 

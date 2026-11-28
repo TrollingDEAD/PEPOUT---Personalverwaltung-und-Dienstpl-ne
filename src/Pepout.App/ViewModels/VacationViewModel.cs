@@ -31,6 +31,12 @@ public partial class RequestRow(VacationRequest request, string name, string ini
     [ObservableProperty] private int _days;
     [ObservableProperty] private bool _hasProblem;
     [ObservableProperty] private IReadOnlyList<CheckChip> _chips = [];
+    /// <summary>Auswirkung auf die Besetzung, eine Zeile je Befund.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasImpact))] private string _impactText = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasAlternatives))] private string _alternatives = "";
+    [ObservableProperty] private Brush _impactBrush = Palette.Ok;
+    public bool HasImpact => ImpactText.Length > 0;
+    public bool HasAlternatives => Alternatives.Length > 0;
 }
 
 public partial class BlockRow(VacationBlock block) : ObservableObject
@@ -89,6 +95,7 @@ public partial class VacationViewModel(IDbContextFactory<PepoutDbContext> dbFact
     [ObservableProperty] private DateTime _formTo = DateTime.Today;
     [ObservableProperty] private string _formNote = "";
     [ObservableProperty] private IReadOnlyList<CheckChip> _previewChips = [];
+    [ObservableProperty] private string _previewImpact = "";
     [ObservableProperty] private string _previewTitle = "";
 
     partial void OnFormEmployeeChanged(Employee? value) => _ = RefreshPreviewAsync();
@@ -149,6 +156,48 @@ public partial class VacationViewModel(IDbContextFactory<PepoutDbContext> dbFact
         return VacationRules.Check(r, emp, dept, blocks, others, own, branch.Config);
     }
 
+    /// <summary>
+    /// Prüft, ob an den Urlaubstagen noch genug Personal da wäre (Besetzung, Kasse, Abschluss, Fähigkeiten) und sucht bei Problemen
+    /// ähnliche Zeiträume in den Nachbarwochen, die besser passen.
+    /// </summary>
+    private async Task<(VacationImpact Impact, string Alternatives)> ImpactAsync(VacationRequest r, Employee emp, RequestCheck check, bool withAlternatives)
+    {
+        var cfg = branch.Config;
+        var staff = await weeks.LoadEmployeesAsync(branch.Id);
+        var from = r.From.AddDays(withAlternatives ? -45 : 0);
+        var to = r.To.AddDays(withAlternatives ? 45 : 0);
+        var assignments = await weeks.LoadRangeAsync(branch.Id, from, to);
+        var extras = await weeks.LoadExtrasAsync(branch.Id, from, to);
+
+        // Der Antrag selbst steht, wenn genehmigt, schon als Urlaub im Plan; für die Prüfung zählt die Person ohnehin als abwesend.
+        var impact = VacationImpactAnalyzer.Analyze(check.Counted, emp, staff, assignments, extras, cfg);
+        if (impact.IsClear || !withAlternatives) return (impact, "");
+
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var blocks = await db.VacationBlocks.AsNoTracking().Where(b => b.BranchId == branch.Id).ToListAsync();
+        var deptName = emp.Department?.Name;
+
+        int Score(DateOnly f, DateOnly t)
+        {
+            var days = VacationRules.CountedDays(f, t, cfg);
+            if (days.Count == 0) return int.MaxValue;
+            var others = assignments.Where(a => a.Kind == AssignmentKind.Vacation && a.EmployeeId != emp.Id && a.Date >= f && a.Date <= t).ToList();
+            var c = VacationRules.Check(new VacationRequest { EmployeeId = emp.Id, From = f, To = t }, emp, deptName, blocks, others, 0, cfg);
+            var i = VacationImpactAnalyzer.Analyze(c.Counted, emp, staff, assignments, extras, cfg);
+            return (c.BlockMessage is null ? 0 : 1000) + c.OverLimit.Count * 5 + i.Issues.Count(x => x.Severity == CheckSeverity.Error) * 10 + i.Issues.Count(x => x.Severity == CheckSeverity.Warning);
+        }
+
+        var current = (check.BlockMessage is null ? 0 : 1000) + check.OverLimit.Count * 5
+                      + impact.Issues.Count(x => x.Severity == CheckSeverity.Error) * 10 + impact.Issues.Count(x => x.Severity == CheckSeverity.Warning);
+        var alts = VacationImpactAnalyzer.Alternatives(r.From, r.To, Score, current, DateOnly.FromDateTime(DateTime.Today));
+        var text = alts.Count == 0 ? "" : "Besser passt: " + string.Join("  ·  ", alts.Select(a => a.From == a.To ? $"{a.From:dd.MM.yyyy}" : $"{a.From:dd.MM.}–{a.To:dd.MM.yyyy}"));
+        return (impact, text);
+    }
+
+    private static IReadOnlyList<CheckChip> ImpactChip(VacationImpact i) =>
+        i.IsClear ? [new CheckChip("Besetzung ok", Palette.Ok)]
+        : [new CheckChip(i.HasErrors ? "Besetzung kritisch" : "Besetzung knapp", i.HasErrors ? Palette.Error : Palette.Warn)];
+
     private static IReadOnlyList<CheckChip> ChipsFor(RequestCheck c) =>
     [
         c.BlockMessage is null ? new CheckChip("keine Sperre", Palette.Ok) : new CheckChip($"Sperre {c.BlockMessage}", Palette.Error),
@@ -186,6 +235,15 @@ public partial class VacationViewModel(IDbContextFactory<PepoutDbContext> dbFact
             row.Days = check.Days;
             row.Chips = ChipsFor(check);
             row.HasProblem = check.HasProblems;
+            if (r.Status == VacationStatus.Open)
+            {
+                var (impact, alternatives) = await ImpactAsync(r, emp, check, withAlternatives: true);
+                row.Chips = [.. row.Chips, .. ImpactChip(impact)];
+                row.ImpactText = string.Join("\n", impact.Lines);
+                row.ImpactBrush = Palette.For(impact.Worst);
+                row.Alternatives = alternatives;
+                row.HasProblem |= impact.HasErrors;
+            }
             if (r.Status == VacationStatus.Open) OpenRequests.Add(row); else DecidedRequests.Add(row);
         }
         OpenCount = OpenRequests.Count;
@@ -199,7 +257,9 @@ public partial class VacationViewModel(IDbContextFactory<PepoutDbContext> dbFact
         var req = new VacationRequest { EmployeeId = FormEmployee.Id, From = DateOnly.FromDateTime(FormFrom), To = DateOnly.FromDateTime(FormTo) };
         var check = await CheckAsync(req, FormEmployee);
         PreviewTitle = check.Days == 0 ? "Keine Urlaubstage im Zeitraum (Ruhetage und Feiertage zählen nicht)" : $"{check.Days} Urlaubstag{(check.Days == 1 ? "" : "e")}";
-        PreviewChips = ChipsFor(check);
+        var (impact, _) = await ImpactAsync(req, FormEmployee, check, withAlternatives: false);
+        PreviewChips = [.. ChipsFor(check), .. ImpactChip(impact)];
+        PreviewImpact = string.Join("\n", impact.Lines);
     }
 
     [RelayCommand]
@@ -226,10 +286,15 @@ public partial class VacationViewModel(IDbContextFactory<PepoutDbContext> dbFact
         var emp = Employees.FirstOrDefault(e => e.Id == row.Request.EmployeeId);
         if (emp is null) return;
         var check = await CheckAsync(row.Request, emp);
-        if (check.HasProblems)
+        var (impact, alternatives) = await ImpactAsync(row.Request, emp, check, withAlternatives: true);
+        if (check.HasProblems || !impact.IsClear)
         {
-            var ask = MessageBox.Show($"Die Prüfung meldet:\n{check.Summary}\n\nTrotzdem genehmigen?", "Urlaub genehmigen",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            var text = new List<string>();
+            if (check.HasProblems) text.Add(check.Summary);
+            if (!impact.IsClear) text.Add("Auswirkung auf die Besetzung:\n  " + string.Join("\n  ", impact.Lines));
+            if (alternatives.Length > 0) text.Add(alternatives);
+            var ask = MessageBox.Show($"Die Prüfung meldet:\n{string.Join("\n\n", text)}\n\nTrotzdem genehmigen?", "Urlaub genehmigen",
+                MessageBoxButton.YesNo, impact.HasErrors || check.HasProblems ? MessageBoxImage.Warning : MessageBoxImage.Question);
             if (ask != MessageBoxResult.Yes) return;
         }
 

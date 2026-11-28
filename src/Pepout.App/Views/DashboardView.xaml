@@ -85,6 +85,19 @@
                       <StackPanel Margin="0,10,0,10" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding Detail}" Style="{StaticResource CaptionText}" FontSize="12" Margin="0,2,0,0" />
+                        <ItemsControl ItemsSource="{Binding Items}" Margin="0,6,0,0" Visibility="{Binding HasItems, Converter={StaticResource BoolToVisibility}}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <DockPanel Margin="0,1">
+                                <ui:Button DockPanel.Dock="Right" Content="{Binding FixText}" Command="{Binding Fix}" Appearance="Transparent" Padding="8,1" FontSize="11.5" Margin="8,0,0,0"
+                                           Visibility="{Binding HasFix, Converter={StaticResource BoolToVisibility}}" />
+                                <ui:Button Command="{Binding Show}" Appearance="Transparent" Padding="6,2" HorizontalContentAlignment="Left" HorizontalAlignment="Left" ToolTip="Stelle im Wochenplan zeigen">
+                                  <TextBlock Text="{Binding Text}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                </ui:Button>
+                              </DockPanel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                       </StackPanel>
                     </DockPanel>
                   </Border>

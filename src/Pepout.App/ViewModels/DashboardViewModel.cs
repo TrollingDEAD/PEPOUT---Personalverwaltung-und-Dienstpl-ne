@@ -16,7 +16,18 @@ namespace Pepout.App.ViewModels;
 public record KpiTile(string Title, string Value, string Sub, Brush Accent, SymbolRegular Icon, string Target);
 
 /// <summary>Eine Aufgabe mit Dringlichkeit und einer Aktion, die sie löst oder an die richtige Stelle führt.</summary>
-public record ActionItem(Brush Accent, SymbolRegular Icon, string Title, string Detail, string ButtonText, ICommand Command);
+/// <summary>Ein einzelner Befund unter einer Aufgabe: Klick zeigt die Stelle im Plan, optional gleich mit Lösung.</summary>
+public record ActionDetail(string Text, ICommand Show, string? FixText = null, ICommand? Fix = null)
+{
+    public bool HasFix => Fix is not null;
+}
+
+public record ActionItem(Brush Accent, SymbolRegular Icon, string Title, string Detail, string ButtonText, ICommand Command,
+    IReadOnlyList<ActionDetail>? Details = null)
+{
+    public IReadOnlyList<ActionDetail> Items => Details ?? [];
+    public bool HasItems => Items.Count > 0;
+}
 
 public record WeekTile(string Title, string Range, double PlanPercent, string PlanText, string Issues, string Gaps,
     string Vacation, Brush Status, ICommand Open);
@@ -77,6 +88,19 @@ public partial class DashboardViewModel : ObservableObject, IPage
 
     private ICommand ToWeek(DateOnly monday) => new RelayCommand(() => { _plan.Monday = monday; NavigateRequested?.Invoke("plan"); });
     private ICommand ToDay(DateOnly date) => new RelayCommand(() => { _day.Day = date.ToDateTime(TimeOnly.MinValue); NavigateRequested?.Invoke("day"); });
+    private ICommand ToItem(DateOnly monday, CheckItem item) =>
+        new AsyncRelayCommand(async () => { await _plan.JumpToAsync(monday, item.EmployeeId, item.Date); NavigateRequested?.Invoke("plan"); });
+
+    private ICommand ToFix(DateOnly monday, Gap gap) =>
+        new AsyncRelayCommand(async () => { await _plan.JumpToAsync(monday, null, gap.Date, gap); NavigateRequested?.Invoke("plan"); });
+
+    /// <summary>Die ersten Befunde einer Woche als anklickbare Zeilen; bei Lücken mit "Einspringer suchen".</summary>
+    private IReadOnlyList<ActionDetail> DetailsFor(DateOnly monday, IEnumerable<CheckResult> results, int max = 5) =>
+    [
+        .. results.SelectMany(r => r.Items.Select(i => (r, i))).Take(max)
+            .Select(x => new ActionDetail(x.i.Text, ToItem(monday, x.i), x.i.Gap is null ? null : "Einspringer suchen", x.i.Gap is null ? null : ToFix(monday, x.i.Gap)))
+    ];
+
     private ICommand ToPage(string key) => new RelayCommand(() => NavigateRequested?.Invoke(key));
 
     private ICommand StandardWeek(DateOnly monday) => new AsyncRelayCommand(async () =>
@@ -247,7 +271,8 @@ public partial class DashboardViewModel : ObservableObject, IPage
         Actions.Clear();
         if (gapsToday.Count > 0)
             Actions.Add(new ActionItem(Palette.Error, SymbolRegular.ErrorCircle24, $"Heute {gapsToday.Count} Lücke(n) in der Besetzung",
-                string.Join(" · ", gapsToday.Take(3).Select(g => g.Text)), "Einspringer suchen", ToDay(today)));
+                string.Join(" · ", gapsToday.Take(3).Select(g => g.Text)), "Tagesansicht", ToDay(today),
+                [.. gapsToday.Take(5).Select(g => new ActionDetail(g.Text, ToItem(monday, g), "Einspringer suchen", ToFix(monday, g.Gap!)))]));
 
         // Wochen, die noch gar nicht geplant sind, erzeugen keine Prüfmeldungen – dafür gibt es den Planungsvorschlag.
         bool Meaningful(int w) => w == 0 || Weeks[w].PlanPercent >= 10;
@@ -259,7 +284,7 @@ public partial class DashboardViewModel : ObservableObject, IPage
             if (errors.Count == 0) continue;
             var m = monday.AddDays(7 * w);
             Actions.Add(new ActionItem(Palette.Error, SymbolRegular.ShieldError24, $"KW {WeekMath.IsoWeek(m)}: {errors.Sum(r => r.Count)} schwere Hinweise",
-                string.Join(" · ", errors.Select(r => $"{r.Title} {r.Count}")), "Im Plan öffnen", ToWeek(m)));
+                string.Join(" · ", errors.Select(r => $"{r.Title} {r.Count}")), "Im Plan öffnen", ToWeek(m), DetailsFor(m, errors)));
         }
 
         if (openRequests > 0)
@@ -284,7 +309,7 @@ public partial class DashboardViewModel : ObservableObject, IPage
             if (warnings.Count == 0) continue;
             var m = monday.AddDays(7 * w);
             Actions.Add(new ActionItem(Palette.Warn, SymbolRegular.Warning24, $"KW {WeekMath.IsoWeek(m)}: {warnings.Sum(r => r.Count)} Hinweise zum Anschauen",
-                string.Join(" · ", warnings.Select(r => $"{r.Title} {r.Count}")), "Im Plan öffnen", ToWeek(m)));
+                string.Join(" · ", warnings.Select(r => $"{r.Title} {r.Count}")), "Im Plan öffnen", ToWeek(m), DetailsFor(m, warnings, 4)));
             if (Actions.Count >= 8) break;
         }
 

@@ -179,6 +179,22 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
         if (item is not null) FocusRequested?.Invoke(item.EmployeeId, item.Date);
     }
 
+    // Sprung aus dem Cockpit: Woche laden, dann Stelle anzeigen bzw. Einspringer suchen, sobald die Seite sichtbar ist.
+    public (int? EmployeeId, DateOnly? Date)? PendingFocus { get; private set; }
+    public Gap? PendingGap { get; private set; }
+    public event Action? PendingRequested;
+
+    public async Task JumpToAsync(DateOnly monday, int? employeeId, DateOnly? date, Gap? gap = null)
+    {
+        Monday = WeekMath.MondayOf(monday);
+        await LoadAsync();
+        PendingFocus = gap is null && (employeeId is not null || date is not null) ? (employeeId, date) : null;
+        PendingGap = gap;
+        PendingRequested?.Invoke();
+    }
+
+    public void ClearPending() { PendingFocus = null; PendingGap = null; }
+
     /// <summary>Einsatz-Assistent: wer kann diese Lücke füllen?</summary>
     public IReadOnlyList<Candidate> FindReplacements(Gap gap, int? excludeEmployeeId = null) =>
         ReplacementFinder.Find(gap, new WeekContext(Monday, Config, _employeeList, _assignments, _extras, _before), excludeEmployeeId);
