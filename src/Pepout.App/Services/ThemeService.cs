@@ -16,6 +16,7 @@ public class UiSettings
     public int? LastBranchId { get; set; }
     /// <summary>Der Willkommensdialog wurde schon gezeigt.</summary>
     public bool WelcomeShown { get; set; }
+    public string LastSeenVersion { get; set; } = "";
     /// <summary>Ausgeblendete Bereiche im Cockpit (kpis, actions, lists, today, days, weeks).</summary>
     public List<string> HiddenCockpit { get; set; } = [];
     /// <summary>Eingeklappte Gruppen in der Seitenleiste.</summary>

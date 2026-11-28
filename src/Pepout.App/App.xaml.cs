@@ -67,8 +67,12 @@ public partial class App : Application
         DispatcherUnhandledException += (_, ex) =>
         {
             Log.Error(ex.Exception, "Unbehandelter Fehler");
-            MessageBox.Show(ex.Exception.Message, "PEPOUT – Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
             ex.Handled = true;
+            var ask = MessageBox.Show(
+                "Hier ist etwas schiefgelaufen:\n" + ex.Exception.Message + "\n\nDeine Daten sind sicher; PEPOUT läuft weiter. Soll ein Diagnose-Paket auf dem Desktop erstellt werden, damit sich der Fehler finden lässt?",
+                "PEPOUT – Fehler", MessageBoxButton.YesNo, MessageBoxImage.Error);
+            if (ask != MessageBoxResult.Yes) return;
+            _ = CreateDiagnosticsAsync();
         };
 
         await _host.StartAsync();
@@ -129,6 +133,11 @@ public partial class App : Application
             ui.Save();
         }
 
+        // Nach einem Update: kurz zeigen, was neu ist
+        var updates = _host.Services.GetRequiredService<UpdateService>();
+        if (updates.IsInstalled && WhatsNew.ForVersion(updates.CurrentVersion, ui) is { } news)
+            MessageBox.Show(mainWindow, news, $"Neu in PEPOUT {updates.CurrentVersion}", MessageBoxButton.OK, MessageBoxImage.Information);
+
         // Schnelle Integritätsprüfung im Hintergrund; bei Fehlern sofort Hinweis auf die Sicherungen
         _ = Task.Run(async () =>
         {
@@ -150,6 +159,18 @@ public partial class App : Application
     }
 
     /// <summary>Tägliche Kopie der Datenbank (die letzten 14 bleiben erhalten).</summary>
+    private async Task CreateDiagnosticsAsync()
+    {
+        try
+        {
+            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            var file = await DiagnosticsPackage.CreateAsync(Directory.Exists(desktop) ? desktop : DataPaths.LocalFolder,
+                _host!.Services.GetRequiredService<IDbContextFactory<PepoutDbContext>>(), _host.Services.GetRequiredService<UpdateService>().CurrentVersion);
+            DiagnosticsPackage.Reveal(file);
+        }
+        catch (Exception ex) { Log.Warning(ex, "Diagnose-Paket fehlgeschlagen"); }
+    }
+
     private static void BackupDatabase()
     {
         try

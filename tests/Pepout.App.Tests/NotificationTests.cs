@@ -29,4 +29,14 @@ public class NotificationTests
         Assert.Single(fresh);
         Assert.All(log.Values, v => Assert.Equal("2026-03-03", v));
     }
+
+    [Fact]
+    public void Whats_new_is_shown_once_after_a_version_change_but_not_on_first_start()
+    {
+        var ui = new UiSettings();
+        Assert.Null(WhatsNew.ForVersion("1.0.0", ui));     // erster Start: nichts zeigen
+        Assert.Null(WhatsNew.ForVersion("1.0.0", ui));     // gleiche Version
+        Assert.NotNull(WhatsNew.ForVersion("1.1.0", ui));  // Update
+        Assert.Null(WhatsNew.ForVersion("1.1.0", ui));     // nur einmal
+    }
 }
