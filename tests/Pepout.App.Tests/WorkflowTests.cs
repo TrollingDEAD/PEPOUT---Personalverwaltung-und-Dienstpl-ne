@@ -1,3 +1,4 @@
+using Pepout.App.Services;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
@@ -205,6 +206,64 @@ public class WorkflowTests(AppFixture app)
 
         Assert.Equal(0, plan.ChangesSincePublish);
         Assert.Equal(2, (await app.AssignmentsAsync(Monday, Monday.AddDays(6))).Count);
+    }
+
+    [Fact]
+    public async Task Every_plan_change_lands_in_the_audit_log_with_a_readable_summary()
+    {
+        var plan = await FreshPlanAsync();
+        await app.RunAsync(() => { Cell(plan, "Dorn", 3).Text = "9:30-18:00"; return Task.CompletedTask; });
+        await AppFixture.EventuallyAsync(async () => (await app.AssignmentsAsync(Monday, Monday.AddDays(6))).Count == 1);
+
+        var factory = app.Get<IDbContextFactory<PepoutDbContext>>();
+        await using var db = await factory.CreateDbContextAsync();
+        var entry = await db.AuditLog.AsNoTracking().Where(a => a.Entity == "ShiftAssignment").OrderByDescending(a => a.Id).FirstAsync();
+
+        Assert.Equal("Angelegt", entry.Action);
+        Assert.Contains("Dorn", entry.Summary);
+        Assert.Contains("09:30", entry.Summary);
+        Assert.False(string.IsNullOrWhiteSpace(entry.User));
+    }
+
+    [Fact]
+    public async Task Accounts_authenticate_with_hashed_passwords_and_keep_one_manager()
+    {
+        var auth = new AuthService(app.Get<IDbContextFactory<PepoutDbContext>>());
+        var boss = await auth.CreateAsync("chef", "geheim123", UserRole.Manager);
+        var helper = await auth.CreateAsync("helfer", "nochgeheimer", UserRole.Viewer);
+
+        Assert.NotNull(await auth.AuthenticateAsync("chef", "geheim123"));
+        Assert.Null(await auth.AuthenticateAsync("chef", "falsch"));
+        Assert.Null(await auth.AuthenticateAsync("unbekannt", "geheim123"));
+        Assert.True(await auth.WouldLockOutAsync(boss.Id, deactivate: true, newRole: null));           // einziger Manager darf nicht gesperrt werden
+        Assert.False(await auth.WouldLockOutAsync(helper.Id, deactivate: true, newRole: null));
+
+        var factory = app.Get<IDbContextFactory<PepoutDbContext>>();
+        await using var db = await factory.CreateDbContextAsync();
+        Assert.DoesNotContain("geheim", (await db.Users.AsNoTracking().FirstAsync(u => u.Name == "chef")).PasswordHash);
+        db.Users.RemoveRange(db.Users);
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task A_viewer_cannot_change_the_plan_and_sees_no_sensitive_pages()
+    {
+        var plan = await FreshPlanAsync();
+        CurrentUser.SignIn(new AppUser { Name = "gast", Role = UserRole.Viewer });
+        try
+        {
+            await app.RunAsync(() => { Cell(plan, "Fuchs", 0).Text = "1"; return Task.CompletedTask; });
+            await Task.Delay(300);
+            Assert.Empty(await app.AssignmentsAsync(Monday, Monday.AddDays(6)));
+            Assert.Contains("Lesezugriff", plan.Message);
+
+            Assert.False(CurrentUser.CanOpen("pay"));
+            Assert.False(CurrentUser.CanOpen("sick"));
+            Assert.False(CurrentUser.CanOpen("settings"));
+            Assert.True(CurrentUser.CanOpen("plan"));
+        }
+        finally { CurrentUser.SignOut(); }
+        Assert.True(CurrentUser.CanOpen("pay"));
     }
 
     [Fact]

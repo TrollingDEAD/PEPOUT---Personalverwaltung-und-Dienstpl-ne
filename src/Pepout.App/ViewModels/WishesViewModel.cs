@@ -1,3 +1,4 @@
+using Pepout.App.Services;
 using System.Collections.ObjectModel;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -24,7 +25,7 @@ public partial class WishCell(WishesViewModel vm, int employeeId, int weekday, W
 
     public void Set(WishKind? k)
     {
-        if (k == _kind) return;
+        if (!Pepout.App.Services.CurrentUser.CanEdit || k == _kind) return;
         _kind = k;
         OnPropertyChanged(nameof(Label)); OnPropertyChanged(nameof(ShortLabel)); OnPropertyChanged(nameof(Background));
         _ = vm.SaveDayAsync(employeeId, weekday, k);
@@ -151,6 +152,7 @@ public partial class WishesViewModel(IDbContextFactory<PepoutDbContext> dbFactor
     [RelayCommand]
     private async Task AddDateAsync()
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         if (SelectedRow is null) { Message = "Bitte zuerst links eine Person wählen."; return; }
         var from = DateOnly.FromDateTime(FormFrom);
         var to = DateOnly.FromDateTime(FormTo);
@@ -172,6 +174,7 @@ public partial class WishesViewModel(IDbContextFactory<PepoutDbContext> dbFactor
     [RelayCommand]
     private async Task DeleteDateAsync(WishDateRow? row)
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         if (row is null) return;
         await using (var db = await dbFactory.CreateDbContextAsync())
         {

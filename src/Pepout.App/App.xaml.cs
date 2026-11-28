@@ -28,7 +28,7 @@ public partial class App : Application
                 Path.Combine(DataPaths.Logs, "pepout-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14))
             .ConfigureServices(s =>
             {
-                s.AddDbContextFactory<PepoutDbContext>(o => o.UseSqlite($"Data Source={DataPaths.Database}").AddInterceptors(new DataVersionInterceptor()));
+                s.AddDbContextFactory<PepoutDbContext>(o => o.UseSqlite($"Data Source={DataPaths.Database}").AddInterceptors(new DataVersionInterceptor(), new AuditInterceptor(() => CurrentUser.Name)));
                 s.AddSingleton(UiSettings.Load());
                 s.AddSingleton(StartOptions.Parse(e.Args));
                 s.AddSingleton<BranchContext>();
@@ -51,6 +51,7 @@ public partial class App : Application
                 s.AddSingleton<TimeTrackingViewModel>();
                 s.AddSingleton<PayViewModel>();
                 s.AddSingleton<ScenarioViewModel>();
+                s.AddSingleton<AuditViewModel>();
                 s.AddSingleton<EvaluationViewModel>();
                 s.AddSingleton<EmployeesViewModel>();
                 s.AddSingleton<SettingsViewModel>();
@@ -78,6 +79,16 @@ public partial class App : Application
             MessageBox.Show("Die Datenbank konnte nicht gestartet werden:\n" + ex.Message, "PEPOUT", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown();
             return;
+        }
+
+        // Anmeldung, sobald Benutzerkonten angelegt sind (Einstellungen › Benutzer)
+        var auth = new AuthService(_host.Services.GetRequiredService<IDbContextFactory<PepoutDbContext>>());
+        if (await auth.AnyActiveAsync())
+        {
+            ThemeService.Apply(_host.Services.GetRequiredService<UiSettings>());
+            var user = LoginWindow.Prompt(auth);
+            if (user is null) { Shutdown(); return; }
+            CurrentUser.SignIn(user);
         }
 
         ThemeService.Apply(_host.Services.GetRequiredService<UiSettings>());

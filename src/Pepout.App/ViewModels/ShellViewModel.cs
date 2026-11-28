@@ -43,7 +43,7 @@ public partial class ShellViewModel : ObservableObject
 
     public ShellViewModel(BranchContext branch, UiSettings ui, StartOptions start, UpdateService updates, ImportWorkflow import,
         DashboardViewModel dashboard, PlanViewModel plan, DayViewModel day, PersonPlanViewModel person, StandardWeeksViewModel standard, WishesViewModel wishes,
-        SkillsViewModel skills, RulesViewModel rules, VacationViewModel vacation, SickViewModel sick, TimeTrackingViewModel time, PayViewModel pay, ScenarioViewModel scenario, EvaluationViewModel evaluation, PostingViewModel posting,
+        SkillsViewModel skills, RulesViewModel rules, VacationViewModel vacation, SickViewModel sick, TimeTrackingViewModel time, PayViewModel pay, ScenarioViewModel scenario, AuditViewModel audit, EvaluationViewModel evaluation, PostingViewModel posting,
         EmployeesViewModel employees, SettingsViewModel settings)
     {
         _branch = branch;
@@ -60,7 +60,7 @@ public partial class ShellViewModel : ObservableObject
         _updates = updates;
         Plan = plan;
 
-        Items =
+        NavItem[] all =
         [
             new("dashboard", "START", "Cockpit", SymbolRegular.Home24, dashboard),
             new("plan", "PLANEN", "Wochenplan", SymbolRegular.CalendarLtr24, plan),
@@ -78,8 +78,10 @@ public partial class ShellViewModel : ObservableObject
             new("evaluation", "AUSWERTEN", "Auswertung", SymbolRegular.DataBarVertical24, evaluation),
             new("posting", "AUSHÄNGEN", "Aushang", SymbolRegular.Print24, posting),
             new("employees", "VERWALTEN", "Mitarbeiter", SymbolRegular.People24, employees),
+            new("audit", "VERWALTEN", "Protokoll", SymbolRegular.ClipboardTaskListLtr24, audit),
             new("settings", "VERWALTEN", "Einstellungen", SymbolRegular.Settings24, settings),
         ];
+        Items = [.. all.Where(i => CurrentUser.CanOpen(i.Key))];
 
         dashboard.NavigateRequested += Navigate;
         employees.ShowInPlanRequested += name => { plan.Filter = name; Navigate("plan"); };

@@ -232,6 +232,7 @@ public partial class TimeTrackingViewModel(WeekRepository weeks, IDbContextFacto
     [RelayCommand]
     private async Task SaveDayAsync()
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         if (Selected is null) return;
         var parsed = new List<TimeBooking>();
         var n = 0;
@@ -262,6 +263,7 @@ public partial class TimeTrackingViewModel(WeekRepository weeks, IDbContextFacto
     [RelayCommand]
     private async Task CloseWeekAsync()
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         var open = Rows.SelectMany(r => r.Cells).Where(c => c.State == TimeState.Open).ToList();
         if (open.Count == 0) { Message = "Nichts offen – alle geplanten Tage sind gebucht."; return; }
         var ask = Dialogs.Show($"{open.Count} offene Tage mit den Plan-Zeiten als gearbeitet buchen?\nAbweichungen kannst du danach einzeln ändern.",

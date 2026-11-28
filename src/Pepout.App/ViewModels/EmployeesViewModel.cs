@@ -360,6 +360,7 @@ public partial class EmployeesViewModel(IDbContextFactory<PepoutDbContext> dbFac
     [RelayCommand]
     private async Task SaveAsync()
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         if (Editor is not { } ed) return;
         if (string.IsNullOrWhiteSpace(ed.LastName)) { ed.Error = "Bitte einen Nachnamen eintragen."; return; }
         if (!TryNumber(ed.WeeklyHours, out var soll)) { ed.Error = "Soll-Stunden: bitte eine Zahl ≥ 0 eingeben (0 = Aushilfe auf Abruf)."; return; }

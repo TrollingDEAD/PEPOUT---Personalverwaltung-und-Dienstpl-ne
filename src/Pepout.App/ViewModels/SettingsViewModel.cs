@@ -29,6 +29,19 @@ public partial class DayRule(SettingsViewModel host, string name) : ObservableOb
     partial void OnMinStaffChanged(double value) => host.MarkDirty();
 }
 
+public partial class UserRow(SettingsViewModel host, AppUser user, bool isCurrent) : ObservableObject
+{
+    public int Id { get; } = user.Id;
+    public string Name { get; } = user.Name;
+    public bool IsCurrent { get; } = isCurrent;
+    [ObservableProperty] private int _roleIndex = (int)user.Role;
+    [ObservableProperty] private bool _isActive = user.IsActive;
+    public string Status => IsActive ? "aktiv" : "gesperrt";
+
+    partial void OnRoleIndexChanged(int value) => host.UserChanged(this);
+    partial void OnIsActiveChanged(bool value) { OnPropertyChanged(nameof(Status)); host.UserChanged(this); }
+}
+
 /// <summary>Ein Tag mit abweichender Öffnung in den Einstellungen.</summary>
 public partial class OverrideRow(SettingsViewModel host) : ObservableObject
 {
@@ -120,6 +133,96 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
     public string RepoText => RepoUrl.Replace("https://", "");
     public ObservableCollection<BackupItem> Backups { get; } = [];
     public ObservableCollection<OverrideRow> Overrides { get; } = [];
+    public ObservableCollection<UserRow> Users { get; } = [];
+    private bool _loadingUsers;
+    public bool AuthActive => Users.Any(u => u.IsActive);
+    public bool NoUsers => Users.Count == 0;
+    public string CurrentUserText => CurrentUser.AuthEnabled ? $"Angemeldet als {CurrentUser.Name} ({CurrentUser.RoleText(CurrentUser.Role)})" : "Keine Anmeldung aktiv – jeder, der die App öffnet, hat Leitungsrechte.";
+
+    private AuthService Auth => new(dbFactory);
+
+    private async Task LoadUsersAsync()
+    {
+        _loadingUsers = true;
+        await using var db = await dbFactory.CreateDbContextAsync();
+        Users.Clear();
+        foreach (var u in await db.Users.AsNoTracking().OrderBy(u => u.Name).ToListAsync())
+            Users.Add(new UserRow(this, u, CurrentUser.AuthEnabled && u.Name == CurrentUser.Name));
+        _loadingUsers = false;
+        OnPropertyChanged(nameof(AuthActive));
+        OnPropertyChanged(nameof(NoUsers));
+        OnPropertyChanged(nameof(CurrentUserText));
+    }
+
+    /// <summary>Rolle oder Sperre eines Kontos wurde geändert.</summary>
+    public async void UserChanged(UserRow row)
+    {
+        if (_loadingUsers) return;
+        var role = (UserRole)row.RoleIndex;
+        if (await Auth.WouldLockOutAsync(row.Id, !row.IsActive, role))
+        {
+            Message = "Es muss mindestens ein aktives Konto mit Leitungsrechten bleiben.";
+            await LoadUsersAsync();
+            return;
+        }
+        await using (var db = await dbFactory.CreateDbContextAsync())
+        {
+            var u = await db.Users.FirstAsync(x => x.Id == row.Id);
+            u.Role = role;
+            u.IsActive = row.IsActive;
+            await db.SaveChangesAsync();
+        }
+        Message = $"Konto „{row.Name}“ aktualisiert.";
+        OnPropertyChanged(nameof(AuthActive));
+    }
+
+    [RelayCommand]
+    private async Task AddUserAsync()
+    {
+        var name = PromptWindow.AskText("Neues Konto", "Benutzername:", "", "z. B. Maria");
+        if (string.IsNullOrWhiteSpace(name)) return;
+        if (Users.Any(u => u.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase))) { Message = "Diesen Benutzernamen gibt es schon."; return; }
+        var pw = PromptWindow.AskPassword("Passwort", $"Passwort für „{name.Trim()}“ (mindestens 6 Zeichen):");
+        if (pw is null) return;
+        if (pw.Length < 6) { Message = "Das Passwort ist zu kurz (mindestens 6 Zeichen)."; return; }
+        var again = PromptWindow.AskPassword("Passwort wiederholen", "Zur Sicherheit noch einmal eingeben:");
+        if (again != pw) { Message = "Die Passwörter stimmen nicht überein."; return; }
+
+        var first = Users.Count == 0;
+        var user = await Auth.CreateAsync(name, pw, first ? UserRole.Manager : UserRole.Planner);
+        if (first) CurrentUser.SignIn(user);   // wer die Anmeldung einrichtet, bleibt angemeldet
+        Message = first ? "Anmeldung eingerichtet. Ab dem nächsten Start fragt PEPOUT nach Benutzername und Passwort." : $"Konto „{user.Name}“ angelegt (Rolle Planen).";
+        await LoadUsersAsync();
+    }
+
+    [RelayCommand]
+    private async Task ResetPasswordAsync(UserRow? row)
+    {
+        if (row is null) return;
+        var pw = PromptWindow.AskPassword("Neues Passwort", $"Neues Passwort für „{row.Name}“ (mindestens 6 Zeichen):");
+        if (pw is null) return;
+        if (pw.Length < 6) { Message = "Das Passwort ist zu kurz (mindestens 6 Zeichen)."; return; }
+        await Auth.SetPasswordAsync(row.Id, pw);
+        Message = $"Passwort von „{row.Name}“ geändert.";
+    }
+
+    [RelayCommand]
+    private async Task RemoveAuthAsync()
+    {
+        var ask = Dialogs.Show("Anmeldung ausschalten und alle Konten löschen?\n\nDanach kann jeder, der die App öffnet, alles ansehen und ändern.", "Anmeldung",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (ask != MessageBoxResult.Yes) return;
+        await using (var db = await dbFactory.CreateDbContextAsync())
+        {
+            db.Users.RemoveRange(db.Users);
+            await db.SaveChangesAsync();
+        }
+        CurrentUser.SignOut();
+        Message = "Anmeldung ausgeschaltet.";
+        await LoadUsersAsync();
+    }
+
+    public ObservableCollection<BackupItem> BackupsPlaceholder { get; } = [];
     [ObservableProperty] private bool _closedOnHolidays = true;
     [ObservableProperty] private string _updateStatus = "";
     [ObservableProperty] private bool _updateAvailable;
@@ -190,6 +293,7 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
 
         await LoadBranchesAsync();
         LoadBackups();
+        await LoadUsersAsync();
         ThemeIndex = ui.IsDark ? 0 : 1;
         Accents.Clear();
         foreach (var hex in ThemeService.AccentPresets)

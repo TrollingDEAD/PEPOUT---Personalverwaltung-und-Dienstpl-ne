@@ -259,6 +259,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
     [RelayCommand]
     private async Task PublishAsync()
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         var note = Dialogs.AskText("Plan veröffentlichen", $"Stand von {Title} festhalten. Bemerkung (optional):", "", "z. B. Aushang Filiale, an Team verschickt");
         if (note is null) return;
         await using (var db = await dbFactory.CreateDbContextAsync())
@@ -338,6 +339,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
     /// <summary>Schreibt die Einträge der Änderungsgruppe (vorher oder nachher) in die Datenbank.</summary>
     private async Task ApplyChangesAsync(IEnumerable<PlanChange> changes, bool useBefore)
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         await _gate.WaitAsync();
         try
         {
@@ -451,6 +453,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
     /// <summary>Füllt leere Felder dieser Woche mit der Standardwoche (A, B oder automatisch nach Kalenderwoche).</summary>
     public async Task ApplyStandardWeekAsync(string? variant)
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         variant ??= WeekMath.IsoWeek(Monday) % 2 == 1 ? "A" : "B";
         int added = 0;
         var undoGroup = new List<PlanChange>();
@@ -523,6 +526,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
     /// <summary>Trägt die Einträge einer gewählten Variante ein. Ein Rückgängig nimmt alle wieder heraus.</summary>
     public async Task ApplyAutoPlanAsync(AutoPlanVariant variant, string standardVariant)
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         var result = variant.Result;
         await _gate.WaitAsync();
         try
@@ -553,6 +557,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
     [RelayCommand]
     private async Task CopyPreviousWeekAsync()
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         await _gate.WaitAsync();
         int copied = 0;
         var undoGroup = new List<PlanChange>();
@@ -582,6 +587,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
 
     public void TryEdit(DayCell cell, string value)
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         var entry = ShiftParser.Parse(value, _templates);
         if (entry is null)
         {
@@ -637,6 +643,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
 
     public async void NoteChanged(PlanRow row)
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         await _gate.WaitAsync();
         try
         {

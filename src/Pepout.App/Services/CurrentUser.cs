@@ -35,5 +35,15 @@ public static class CurrentUser
         Changed?.Invoke();
     }
 
+    public const string ReadOnlyMessage = "Nur Lesezugriff – mit deiner Rolle kannst du hier nichts ändern.";
+
+    /// <summary>Seiten, die eine Rolle nicht sieht (Löhne, Krankheitsdaten, Einstellungen, Protokoll).</summary>
+    public static bool CanOpen(string key) => Role switch
+    {
+        UserRole.Manager => true,
+        UserRole.Planner => key is not ("settings" or "rules" or "pay" or "employees" or "audit"),
+        _ => key is not ("settings" or "rules" or "pay" or "employees" or "audit" or "sick" or "evaluation" or "scenario" or "swaps"),
+    };
+
     public static string RoleText(UserRole role) => role switch { UserRole.Viewer => "Lesen", UserRole.Planner => "Planen", _ => "Leitung" };
 }

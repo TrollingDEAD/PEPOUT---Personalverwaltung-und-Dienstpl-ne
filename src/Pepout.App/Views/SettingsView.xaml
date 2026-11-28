@@ -56,6 +56,9 @@
         <RadioButton Style="{StaticResource PillRadio}" GroupName="SetTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=3}">
           <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="DatabaseArrowDown20" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Daten &amp; Update" /></StackPanel>
         </RadioButton>
+        <RadioButton Style="{StaticResource PillRadio}" GroupName="SetTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=4}">
+          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="PersonLock24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Benutzer" /></StackPanel>
+        </RadioButton>
       </StackPanel>
     </DockPanel>
 
@@ -307,6 +310,49 @@
             </StackPanel>
           </Border>
         </Grid>
+
+        <!-- ============================================================ 5 Benutzer -->
+        <Border Style="{StaticResource SettingsCard}" Padding="0" MaxWidth="900" HorizontalAlignment="Left" VerticalAlignment="Top"
+                Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=4}">
+          <StackPanel>
+            <DockPanel Margin="20,18,20,0">
+              <ui:Button DockPanel.Dock="Right" Content="Konto anlegen" Icon="{ui:SymbolIcon PersonAdd24}" Appearance="Primary" Command="{Binding AddUserCommand}" />
+              <TextBlock Text="Benutzer und Rechte" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock Style="{StaticResource CardNote}" Margin="20,3,20,6" Text="{Binding CurrentUserText}" />
+            <TextBlock Style="{StaticResource CardNote}" Margin="20,0,20,12"
+                       Text="Lesen: Plan und Abwesenheit ansehen. Planen: zusätzlich Pläne, Urlaub und Zeiten bearbeiten. Leitung: alles, auch Löhne, Krankheitsdaten, Regeln, Einstellungen und das Änderungsprotokoll. Ohne Konten startet PEPOUT wie bisher ohne Anmeldung." />
+            <TextBlock Text="Noch keine Konten. Mit „Konto anlegen“ richtest du die Anmeldung ein – das erste Konto bekommt Leitungsrechte." Style="{StaticResource CaptionText}" Margin="20,0,20,16"
+                       Visibility="{Binding NoUsers, Converter={StaticResource BoolToVisibility}}" />
+            <ItemsControl ItemsSource="{Binding Users}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Padding="20,10">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" /><ColumnDefinition Width="150" /><ColumnDefinition Width="110" /><ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Status}" Style="{StaticResource CaptionText}" FontSize="11.5" />
+                      </StackPanel>
+                      <ComboBox Grid.Column="1" SelectedIndex="{Binding RoleIndex, Mode=TwoWay}" Margin="0,0,10,0" HorizontalAlignment="Stretch">
+                        <ComboBoxItem Content="Lesen" /><ComboBoxItem Content="Planen" /><ComboBoxItem Content="Leitung" />
+                      </ComboBox>
+                      <CheckBox Grid.Column="2" Content="aktiv" IsChecked="{Binding IsActive, Mode=TwoWay}" VerticalAlignment="Center" />
+                      <ui:Button Grid.Column="3" Content="Passwort ändern" Appearance="Transparent"
+                                 Command="{Binding DataContext.ResetPasswordCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Padding="20,12"
+                    Visibility="{Binding AuthActive, Converter={StaticResource BoolToVisibility}}">
+              <ui:Button Content="Anmeldung ausschalten (alle Konten löschen)" Appearance="Transparent" Command="{Binding RemoveAuthCommand}" />
+            </Border>
+          </StackPanel>
+        </Border>
 
         <!-- ============================================================ 4 Daten & Update -->
         <Grid MaxWidth="1180" HorizontalAlignment="Left" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=3}">

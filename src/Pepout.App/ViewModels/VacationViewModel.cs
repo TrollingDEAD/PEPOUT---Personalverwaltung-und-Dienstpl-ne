@@ -266,6 +266,7 @@ public partial class VacationViewModel(IDbContextFactory<PepoutDbContext> dbFact
     [RelayCommand]
     private async Task AddRequestAsync()
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         if (FormEmployee is null) { Message = "Bitte eine Person wählen."; return; }
         var from = DateOnly.FromDateTime(FormFrom);
         var to = DateOnly.FromDateTime(FormTo);
@@ -283,6 +284,7 @@ public partial class VacationViewModel(IDbContextFactory<PepoutDbContext> dbFact
     [RelayCommand]
     private async Task ApproveAsync(RequestRow? row)
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         if (row is null) return;
         var emp = Employees.FirstOrDefault(e => e.Id == row.Request.EmployeeId);
         if (emp is null) return;

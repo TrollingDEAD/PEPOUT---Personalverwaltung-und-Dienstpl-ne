@@ -37,6 +37,16 @@ public static class PromptWindow
         return window.ShowDialog() == true && picker.SelectedDate is { } d ? DateOnly.FromDateTime(d) : null;
     }
 
+    /// <returns>Eingegebenes Passwort oder null bei Abbruch.</returns>
+    public static string? AskPassword(string title, string prompt)
+    {
+        var box = new Wpf.Ui.Controls.PasswordBox();
+        var window = Build(title, prompt, box, out var ok);
+        ok.Click += (_, _) => window.DialogResult = true;
+        window.Loaded += (_, _) => box.Focus();
+        return window.ShowDialog() == true ? box.Password : null;
+    }
+
     /// <returns>Eingegebener Text oder null bei Abbruch.</returns>
     public static string? AskText(string title, string prompt, string initial = "", string placeholder = "")
     {

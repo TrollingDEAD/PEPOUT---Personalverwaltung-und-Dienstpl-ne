@@ -91,6 +91,7 @@ public partial class SkillsViewModel(IDbContextFactory<PepoutDbContext> dbFactor
     [RelayCommand]
     private async Task AddAsync()
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         var name = NewName.Trim();
         if (name == "") { Message = "Bitte einen Namen eingeben."; return; }
         if (Skills.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) { Message = "Diese Fähigkeit gibt es schon."; return; }
@@ -108,6 +109,7 @@ public partial class SkillsViewModel(IDbContextFactory<PepoutDbContext> dbFactor
     [RelayCommand]
     private async Task SaveAsync()
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         if (Skills.Any(s => string.IsNullOrWhiteSpace(s.Name)) ||
             Skills.Select(s => s.Name.Trim().ToLowerInvariant()).Distinct().Count() != Skills.Count)
         { Message = "Namen müssen eindeutig und nicht leer sein."; return; }
@@ -129,6 +131,7 @@ public partial class SkillsViewModel(IDbContextFactory<PepoutDbContext> dbFactor
     [RelayCommand]
     private async Task DeleteAsync(SkillItem? skill)
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         if (skill is null) return;
         var ask = Dialogs.Show($"Fähigkeit „{skill.Name}“ löschen? Die Zuordnungen gehen verloren.", "Löschen",
             MessageBoxButton.YesNo, MessageBoxImage.Warning);

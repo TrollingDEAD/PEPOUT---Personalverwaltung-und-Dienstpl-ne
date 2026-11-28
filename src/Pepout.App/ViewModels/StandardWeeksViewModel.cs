@@ -164,6 +164,7 @@ public partial class StandardWeeksViewModel(IDbContextFactory<PepoutDbContext> d
 
     public void TryEdit(StdCell cell, string value)
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         var entry = ShiftParser.Parse(value, _templates);
         if (entry is null)
         {
@@ -238,6 +239,7 @@ public partial class StandardWeeksViewModel(IDbContextFactory<PepoutDbContext> d
     [RelayCommand]
     private async Task TakeFromPlanAsync()
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         var data = await weeks.LoadAsync(branch.Id, plan.Monday);
         var v = Variant;
         await using (var db = await dbFactory.CreateDbContextAsync())
@@ -259,6 +261,7 @@ public partial class StandardWeeksViewModel(IDbContextFactory<PepoutDbContext> d
     [RelayCommand]
     private async Task ClearAsync()
     {
+        if (!CurrentUser.CanEdit) { Message = CurrentUser.ReadOnlyMessage; return; }
         var ask = Dialogs.Show($"Standardwoche {Variant} komplett leeren?", "Leeren", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (ask != MessageBoxResult.Yes) return;
         var v = Variant;

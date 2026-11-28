@@ -63,7 +63,7 @@ public sealed class AppFixture : IDisposable
 
             var s = new ServiceCollection();
             s.AddLogging();
-            s.AddDbContextFactory<PepoutDbContext>(o => o.UseSqlite($"Data Source={DataPaths.Database}").AddInterceptors(new DataVersionInterceptor()));
+            s.AddDbContextFactory<PepoutDbContext>(o => o.UseSqlite($"Data Source={DataPaths.Database}").AddInterceptors(new DataVersionInterceptor(), new AuditInterceptor(() => CurrentUser.Name)));
             s.AddSingleton(UiSettings.Load());
             s.AddSingleton(StartOptions.Parse([]));
             s.AddSingleton<BranchContext>();
@@ -86,6 +86,7 @@ public sealed class AppFixture : IDisposable
             s.AddSingleton<TimeTrackingViewModel>();
             s.AddSingleton<PayViewModel>();
             s.AddSingleton<ScenarioViewModel>();
+            s.AddSingleton<AuditViewModel>();
             s.AddSingleton<EvaluationViewModel>();
             s.AddSingleton<EmployeesViewModel>();
             s.AddSingleton<SettingsViewModel>();
