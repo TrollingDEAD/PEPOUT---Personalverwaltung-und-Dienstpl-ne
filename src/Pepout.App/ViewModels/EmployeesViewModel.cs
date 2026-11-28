@@ -361,7 +361,7 @@ public partial class EmployeesViewModel(IDbContextFactory<PepoutDbContext> dbFac
     private async Task DeleteAsync()
     {
         if (Editor is not { IsNew: false } ed) return;
-        var ask = MessageBox.Show($"„{ed.FirstName} {ed.LastName}“ samt allen Plänen, Urlaubsanträgen und Wünschen endgültig löschen?\n\n" +
+        var ask = Dialogs.Show($"„{ed.FirstName} {ed.LastName}“ samt allen Plänen, Urlaubsanträgen und Wünschen endgültig löschen?\n\n" +
                                   "Tipp: Wenn die Person nur nicht mehr arbeitet, entferne den Haken bei „Aktiv“ – dann bleiben ihre Daten erhalten.",
             "Person löschen", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (ask != MessageBoxResult.Yes) return;
@@ -471,7 +471,7 @@ public partial class EmployeesViewModel(IDbContextFactory<PepoutDbContext> dbFac
     private async Task DeleteDeptAsync(DeptItem? d)
     {
         if (d is null) return;
-        var ask = MessageBox.Show(d.Members == 0
+        var ask = Dialogs.Show(d.Members == 0
                 ? $"Abteilung „{d.Name}“ löschen?"
                 : $"Abteilung „{d.Name}“ löschen? Die {d.Members} Person(en) darin bleiben erhalten, stehen dann aber ohne Abteilung.",
             "Abteilung löschen", MessageBoxButton.YesNo, MessageBoxImage.Warning);

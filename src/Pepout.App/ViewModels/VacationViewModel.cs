@@ -1,3 +1,4 @@
+using Pepout.App.Services;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows;
@@ -293,7 +294,7 @@ public partial class VacationViewModel(IDbContextFactory<PepoutDbContext> dbFact
             if (check.HasProblems) text.Add(check.Summary);
             if (!impact.IsClear) text.Add("Auswirkung auf die Besetzung:\n  " + string.Join("\n  ", impact.Lines));
             if (alternatives.Length > 0) text.Add(alternatives);
-            var ask = MessageBox.Show($"Die Prüfung meldet:\n{string.Join("\n\n", text)}\n\nTrotzdem genehmigen?", "Urlaub genehmigen",
+            var ask = Dialogs.Show($"Die Prüfung meldet:\n{string.Join("\n\n", text)}\n\nTrotzdem genehmigen?", "Urlaub genehmigen",
                 MessageBoxButton.YesNo, impact.HasErrors || check.HasProblems ? MessageBoxImage.Warning : MessageBoxImage.Question);
             if (ask != MessageBoxResult.Yes) return;
         }

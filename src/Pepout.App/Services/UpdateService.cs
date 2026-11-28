@@ -9,19 +9,25 @@ public class UpdateService(ILogger<UpdateService> log)
 {
     public const string RepoUrl = "https://github.com/TrollingDEAD/PEPOUT---Personalverwaltung-und-Dienstpl-ne";
 
-    private readonly UpdateManager _mgr = new(new GithubSource(RepoUrl, accessToken: null, prerelease: false));
+    // Der Update-Manager entsteht erst bei Bedarf; ohne Velopack-Installation (Entwicklung, Tests) gibt es ihn nicht.
+    private readonly Lazy<UpdateManager?> _lazy = new(() =>
+    {
+        try { return new UpdateManager(new GithubSource(RepoUrl, accessToken: null, prerelease: false)); }
+        catch { return null; }
+    });
+    private UpdateManager? Manager => _lazy.Value;
     private UpdateInfo? _pending;
 
-    public bool IsInstalled => _mgr.IsInstalled;
-    public string CurrentVersion => _mgr.CurrentVersion?.ToString() ?? "Entwicklungsversion";
+    public bool IsInstalled => Manager?.IsInstalled == true;
+    public string CurrentVersion => Manager?.CurrentVersion?.ToString() ?? "Entwicklungsversion";
 
     /// <returns>Neue Versionsnummer oder null, wenn aktuell / nicht installiert.</returns>
     public async Task<string?> CheckAsync()
     {
-        if (!_mgr.IsInstalled) return null;
+        if (Manager is not { IsInstalled: true } mgr) return null;
         try
         {
-            _pending = await _mgr.CheckForUpdatesAsync();
+            _pending = await mgr.CheckForUpdatesAsync();
             return _pending?.TargetFullRelease.Version.ToString();
         }
         catch (Exception ex)
@@ -33,8 +39,8 @@ public class UpdateService(ILogger<UpdateService> log)
 
     public async Task DownloadAndRestartAsync()
     {
-        if (_pending is null) return;
-        await _mgr.DownloadUpdatesAsync(_pending);
-        _mgr.ApplyUpdatesAndRestart(_pending);
+        if (_pending is null || Manager is not { } mgr) return;
+        await mgr.DownloadUpdatesAsync(_pending);
+        mgr.ApplyUpdatesAndRestart(_pending);
     }
 }

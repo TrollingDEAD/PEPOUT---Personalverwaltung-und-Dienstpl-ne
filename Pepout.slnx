@@ -5,6 +5,7 @@
     <Project Path="src/Pepout.Data/Pepout.Data.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Pepout.App.Tests/Pepout.App.Tests.csproj" />
     <Project Path="tests/Pepout.Core.Tests/Pepout.Core.Tests.csproj" />
   </Folder>
 </Solution>

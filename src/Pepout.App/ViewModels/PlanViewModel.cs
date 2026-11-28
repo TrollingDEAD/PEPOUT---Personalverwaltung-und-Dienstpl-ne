@@ -1,3 +1,4 @@
+using Pepout.App.Services;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Media;
@@ -436,7 +437,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
             var lines = new List<string>();
             if (result.Skipped.Count > 0) lines.Add("Nicht übernommen (Wünsche/Regeln):\n  " + string.Join("\n  ", result.Skipped.Take(12)) + (result.Skipped.Count > 12 ? "\n  …" : ""));
             if (result.Open.Count > 0) lines.Add("Weiter offen (niemand passend gefunden):\n  " + string.Join("\n  ", result.Open.Take(12)) + (result.Open.Count > 12 ? "\n  …" : ""));
-            System.Windows.MessageBox.Show(string.Join("\n\n", lines) + "\n\nMit Strg+Z nimmst du alle automatischen Einträge wieder heraus.",
+            Dialogs.Show(string.Join("\n\n", lines) + "\n\nMit Strg+Z nimmst du alle automatischen Einträge wieder heraus.",
                 "Automatisch füllen", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
         }
     }

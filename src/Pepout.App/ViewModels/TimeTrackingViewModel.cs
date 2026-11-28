@@ -1,3 +1,4 @@
+using Pepout.App.Services;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
@@ -263,7 +264,7 @@ public partial class TimeTrackingViewModel(WeekRepository weeks, IDbContextFacto
     {
         var open = Rows.SelectMany(r => r.Cells).Where(c => c.State == TimeState.Open).ToList();
         if (open.Count == 0) { Message = "Nichts offen – alle geplanten Tage sind gebucht."; return; }
-        var ask = MessageBox.Show($"{open.Count} offene Tage mit den Plan-Zeiten als gearbeitet buchen?\nAbweichungen kannst du danach einzeln ändern.",
+        var ask = Dialogs.Show($"{open.Count} offene Tage mit den Plan-Zeiten als gearbeitet buchen?\nAbweichungen kannst du danach einzeln ändern.",
             "Woche abschließen", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (ask != MessageBoxResult.Yes) return;
         await using (var db = await dbFactory.CreateDbContextAsync())

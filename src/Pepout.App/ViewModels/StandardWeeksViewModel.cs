@@ -1,3 +1,4 @@
+using Pepout.App.Services;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows;
@@ -211,7 +212,7 @@ public partial class StandardWeeksViewModel(IDbContextFactory<PepoutDbContext> d
     {
         if (!CanDeleteVariant) return;
         var name = Variant;
-        var ask = MessageBox.Show($"Vorlage „{name}“ löschen?", "Löschen", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        var ask = Dialogs.Show($"Vorlage „{name}“ löschen?", "Löschen", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (ask != MessageBoxResult.Yes) return;
         await using (var db = await dbFactory.CreateDbContextAsync())
         {
@@ -258,7 +259,7 @@ public partial class StandardWeeksViewModel(IDbContextFactory<PepoutDbContext> d
     [RelayCommand]
     private async Task ClearAsync()
     {
-        var ask = MessageBox.Show($"Standardwoche {Variant} komplett leeren?", "Leeren", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        var ask = Dialogs.Show($"Standardwoche {Variant} komplett leeren?", "Leeren", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (ask != MessageBoxResult.Yes) return;
         var v = Variant;
         await using (var db = await dbFactory.CreateDbContextAsync())

@@ -366,7 +366,7 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
     {
         if (SelectedBranch is null) return;
         if (branch.Branches.Count <= 1) { Message = "Die letzte Filiale kann nicht gelöscht werden."; return; }
-        var ask = MessageBox.Show($"Filiale „{SelectedBranch.Name}“ mit allen Mitarbeitern und Plänen endgültig löschen?",
+        var ask = Dialogs.Show($"Filiale „{SelectedBranch.Name}“ mit allen Mitarbeitern und Plänen endgültig löschen?",
             "Filiale löschen", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (ask != MessageBoxResult.Yes) return;
         await branch.DeleteAsync(SelectedBranch.Id);
@@ -407,7 +407,7 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
     private void RestoreBackup(BackupItem? item)
     {
         if (item is null || !File.Exists(item.Path)) return;
-        var ask = MessageBox.Show(
+        var ask = Dialogs.Show(
             $"Sicherung „{item.Name}“ ({item.Info}) wiederherstellen?\n\nAlle Änderungen seit dieser Sicherung gehen verloren. Der aktuelle Stand wird vorher als „vor-wiederherstellung“ gesichert. PEPOUT startet danach neu.",
             "Sicherung wiederherstellen", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (ask != MessageBoxResult.Yes) return;

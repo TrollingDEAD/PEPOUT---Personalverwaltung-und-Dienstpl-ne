@@ -1,3 +1,4 @@
+using Pepout.App.Services;
 using System.Collections.ObjectModel;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -125,7 +126,7 @@ public partial class SkillsViewModel(IDbContextFactory<PepoutDbContext> dbFactor
     private async Task DeleteAsync(SkillItem? skill)
     {
         if (skill is null) return;
-        var ask = MessageBox.Show($"Fähigkeit „{skill.Name}“ löschen? Die Zuordnungen gehen verloren.", "Löschen",
+        var ask = Dialogs.Show($"Fähigkeit „{skill.Name}“ löschen? Die Zuordnungen gehen verloren.", "Löschen",
             MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (ask != MessageBoxResult.Yes) return;
         await using (var db = await dbFactory.CreateDbContextAsync())
