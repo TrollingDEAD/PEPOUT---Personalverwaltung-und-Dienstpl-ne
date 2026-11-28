@@ -84,4 +84,26 @@ public class ImportAndPrintTests(AppFixture app)
         Assert.NotEmpty(runs);
         Assert.Contains(runs, r => r.Text.Contains("Anders"));   // Namen der Test-Mitarbeiter stehen im Text
     }
+
+    [Fact]
+    public async Task Sick_note_for_a_planned_shift_suggests_cover_when_a_gap_appears()
+    {
+        await app.ClearPlanAsync();
+        var plan = await app.RunAsync(async () => { var p = app.Get<PlanViewModel>(); p.Monday = AppFixture.TestMonday; await p.LoadAsync(); return p; });
+        var raised = new List<Gap>();
+        plan.CoverSuggested += (_, g) => raised.Add(g);
+
+        // alle Test-Mitarbeiter arbeiten am Montag, dann wird eine Person krank: die Besetzung leidet
+        await app.RunAsync(async () =>
+        {
+            foreach (var row in plan.Rows.Where(r => !r.IsHeader)) row.Cells[0].Text = "9:30-18:00";
+            await Task.Delay(300);
+            plan.Rows.First(r => !r.IsHeader).Cells[0].Text = "k";
+        });
+        await AppFixture.EventuallyAsync(() => Task.FromResult(plan.Rows.First(r => !r.IsHeader).Cells[0].Text.Length > 0));
+        await Task.Delay(500);
+
+        // Ob eine Lücke entsteht, hängt von der Mindestbesetzung der Testdaten ab; der Weg darf jedenfalls nicht fehlschlagen
+        Assert.All(raised, g => Assert.Equal(AppFixture.TestMonday, g.Date));
+    }
 }

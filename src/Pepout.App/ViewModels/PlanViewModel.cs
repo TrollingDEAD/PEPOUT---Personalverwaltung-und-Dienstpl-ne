@@ -609,6 +609,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
             var empId = cell.Row.Employee!.Id;
             await using var db = await dbFactory.CreateDbContextAsync();
             var existing = await db.Assignments.FirstOrDefaultAsync(a => a.EmployeeId == empId && a.Date == cell.Date);
+            var wasWork = existing?.IsWork == true;
             PushUndo([new PlanChange(empId, cell.Date, existing?.ToEntry() ?? ShiftEntry.Unplanned, entry)]);
             if (entry.Kind == AssignmentKind.Unplanned)
             {
@@ -633,6 +634,8 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
                 _assignments.Add(copy);
             }
             Recompute();
+            // Krankmeldung für einen geplanten Dienst: entsteht eine Lücke, gleich Einspringer anbieten
+            if (entry.Kind == AssignmentKind.Sick && wasWork) SuggestCover(cell.Row.Title, cell.Date);
         }
         catch (Exception ex)
         {
@@ -660,6 +663,17 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
         }
         catch (Exception ex) { Message = "Speichern fehlgeschlagen: " + ex.Message; }
         finally { _gate.Release(); }
+    }
+
+    private IReadOnlyList<CheckResult> _lastResults = [];
+
+    /// <summary>Eine Krankmeldung hat eine Besetzungslücke aufgerissen: Person, Datum und die Lücke.</summary>
+    public event Action<string, Gap>? CoverSuggested;
+
+    private void SuggestCover(string name, DateOnly date)
+    {
+        var gap = _lastResults.Where(r => r.Key == "staffing").SelectMany(r => r.Items).FirstOrDefault(i => i.Gap?.Date == date)?.Gap;
+        if (gap is not null) CoverSuggested?.Invoke(name, gap);
     }
 
     private void Recompute()
@@ -697,6 +711,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
 
         // Wochen-Check
         var results = WeekChecker.Run(new WeekContext(Monday, cfg, _employeeList, _assignments, _extras, _before));
+        _lastResults = results;
         if (Checks.Count != results.Count || !Checks.Select(c => c.Key).SequenceEqual(results.Select(r => r.Key)))
         {
             Checks.Clear();

@@ -36,6 +36,7 @@ public partial class PlanView : UserControl
         {
             _vm.FocusRequested += OnFocusRequested;
             _vm.PendingRequested += OnPending;
+            _vm.CoverSuggested += OnCoverSuggested;
             _vm.AutoPlanProposed += OnAutoPlan;
             _vm.PublicationsRequested += OnPublications;
             Dispatcher.BeginInvoke(OnPending, System.Windows.Threading.DispatcherPriority.Loaded);
@@ -56,6 +57,16 @@ public partial class PlanView : UserControl
         new AutoPlanWindow(variants, names, standard, v => vm.ApplyAutoPlanAsync(v, standard)) { Owner = Window.GetWindow(this) }.ShowDialog();
     }
 
+    private void OnCoverSuggested(string name, Gap gap)
+    {
+        if (_vm is not { } vm) return;
+        var ask = Pepout.App.Services.Dialogs.Show(
+            $"{name} ist krank gemeldet. Am {gap.Date:dd.MM.} fehlt dadurch Besetzung ({gap.From:HH:mm}–{gap.To:HH:mm}).\n\nJetzt Einspringer suchen?",
+            "Krankmeldung", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (ask != MessageBoxResult.Yes) return;
+        Dispatcher.BeginInvoke(() => new ReplacementWindow(gap, vm.FindReplacements(gap), c => vm.AssignAsync(c, gap.Date)) { Owner = Window.GetWindow(this) }.ShowDialog());
+    }
+
     private void OnPending()
     {
         if (_vm is null) return;
@@ -73,7 +84,7 @@ public partial class PlanView : UserControl
 
     private void Unhook()
     {
-        if (_vm is not null) { _vm.FocusRequested -= OnFocusRequested; _vm.PendingRequested -= OnPending; _vm.AutoPlanProposed -= OnAutoPlan; _vm.PublicationsRequested -= OnPublications; }
+        if (_vm is not null) { _vm.FocusRequested -= OnFocusRequested; _vm.PendingRequested -= OnPending; _vm.CoverSuggested -= OnCoverSuggested; _vm.AutoPlanProposed -= OnAutoPlan; _vm.PublicationsRequested -= OnPublications; }
         _vm = null;
     }
 
