@@ -103,6 +103,30 @@ public partial class App : Application
         }
         mainWindow.Show();
 
+        // Erster Start ohne Daten: Willkommen
+        var ui = _host.Services.GetRequiredService<UiSettings>();
+        if (!ui.WelcomeShown)
+        {
+            var branchCtx = _host.Services.GetRequiredService<BranchContext>();
+            await branchCtx.LoadAsync(ui.LastBranchId);
+            var weeksRepo = _host.Services.GetRequiredService<WeekRepository>();
+            if ((await weeksRepo.LoadEmployeesAsync(branchCtx.Id, onlyActive: false)).Count == 0 && CurrentUser.IsManager)
+            {
+                switch (WelcomeWindow.Prompt())
+                {
+                    case WelcomeChoice.Demo:
+                        await DemoData.SeedAsync(_host.Services.GetRequiredService<IDbContextFactory<PepoutDbContext>>(), branchCtx.Id, DateOnly.FromDateTime(DateTime.Today));
+                        await _host.Services.GetRequiredService<ShellViewModel>().ReloadDataCommand.ExecuteAsync(null);
+                        break;
+                    case WelcomeChoice.Import:
+                        await _host.Services.GetRequiredService<ImportWorkflow>().RunAsync();
+                        break;
+                }
+            }
+            ui.WelcomeShown = true;
+            ui.Save();
+        }
+
         // Schnelle Integritätsprüfung im Hintergrund; bei Fehlern sofort Hinweis auf die Sicherungen
         _ = Task.Run(async () =>
         {

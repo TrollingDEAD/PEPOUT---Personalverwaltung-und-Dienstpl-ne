@@ -435,6 +435,10 @@
                   <ui:Button Content="Diagnose-Paket" Icon="{ui:SymbolIcon Bug24}" Command="{Binding CreateDiagnosticsCommand}" ToolTip="Fasst Version, Zähler und Protokolle ohne Personendaten für die Fehlersuche zusammen" Margin="0,0,8,0" />
                   <ui:Button Content="Ordner öffnen" Icon="{ui:SymbolIcon Folder24}" Command="{Binding OpenDataFolderCommand}" />
                 </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                  <ui:Button Content="Beispieldaten laden" Icon="{ui:SymbolIcon BeakerAdd24}" Command="{Binding LoadDemoCommand}" Margin="0,0,8,0" Visibility="{Binding NoDemo, Converter={StaticResource BoolToVisibility}}" />
+                  <ui:Button Content="Beispieldaten entfernen" Icon="{ui:SymbolIcon Delete24}" Command="{Binding RemoveDemoCommand}" Visibility="{Binding HasDemo, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
                 <TextBlock Text="{Binding HealthText}" Style="{StaticResource CardNote}" Margin="0,0,0,10" TextWrapping="Wrap" Visibility="{Binding HealthText.Length, Converter={StaticResource CountToVisibility}}" />
                 <TextBlock Text="Letzte Sicherungen" Style="{StaticResource FieldLabel}" />
                 <ItemsControl ItemsSource="{Binding Backups}">

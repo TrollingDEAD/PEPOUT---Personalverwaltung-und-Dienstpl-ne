@@ -14,6 +14,8 @@ public class UiSettings
     public string Accent { get; set; } = "#4C8DFF";
     /// <summary>Zuletzt gewählte Filiale.</summary>
     public int? LastBranchId { get; set; }
+    /// <summary>Der Willkommensdialog wurde schon gezeigt.</summary>
+    public bool WelcomeShown { get; set; }
 
     private static string FilePath => Path.Combine(DataPaths.SettingsFolder, "ui-settings.json");
 

@@ -294,6 +294,7 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
         await LoadBranchesAsync();
         LoadBackups();
         await LoadUsersAsync();
+        await RefreshDemoAsync();
         ThemeIndex = ui.IsDark ? 0 : 1;
         Accents.Clear();
         foreach (var hex in ThemeService.AccentPresets)
@@ -590,6 +591,33 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
         if (ask != MessageBoxResult.Yes) return;
         DataPaths.SetFolder(null);
         RestartApp();
+    }
+
+    // ---- Beispieldaten
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(NoDemo))] private bool _hasDemo;
+    public bool NoDemo => !HasDemo;
+
+    private async Task RefreshDemoAsync() => HasDemo = await DemoData.HasDemoAsync(dbFactory, branch.Id);
+
+    [RelayCommand]
+    private async Task LoadDemoAsync()
+    {
+        if (await DemoData.HasDemoAsync(dbFactory, branch.Id)) { Message = "Die Beispieldaten sind schon geladen."; return; }
+        await DemoData.SeedAsync(dbFactory, branch.Id, DateOnly.FromDateTime(DateTime.Today));
+        DataVersion.Bump();
+        await RefreshDemoAsync();
+        Message = "Beispieldaten geladen: zwölf erfundene Personen mit Standardwochen und zwei geplanten Wochen.";
+    }
+
+    [RelayCommand]
+    private async Task RemoveDemoAsync()
+    {
+        var ask = Dialogs.Show("Alle Beispielpersonen mit ihren Plänen entfernen? Deine eigenen Daten bleiben unberührt.", "Beispieldaten entfernen", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (ask != MessageBoxResult.Yes) return;
+        var n = await DemoData.RemoveAsync(dbFactory, branch.Id);
+        DataVersion.Bump();
+        await RefreshDemoAsync();
+        Message = $"{n} Beispielpersonen entfernt.";
     }
 
     // ---- Datenbank-Gesundheit und Diagnose
