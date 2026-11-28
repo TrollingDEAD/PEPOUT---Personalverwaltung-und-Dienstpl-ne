@@ -400,6 +400,12 @@
                 <TextBlock Text="{Binding Version}" Margin="0,4,0,2" FontWeight="SemiBold" />
                 <TextBlock Style="{StaticResource CardNote}" Text="PEPOUT holt neue Versionen aus den GitHub-Releases. Deine Daten bleiben bei einem Update unberührt." />
                 <TextBlock Text="{Binding UpdateStatus}" Margin="0,0,0,10" TextWrapping="Wrap" Visibility="{Binding UpdateStatus.Length, Converter={StaticResource CountToVisibility}}" />
+                <Border Margin="0,0,0,10" Padding="12,10" CornerRadius="8" Background="{DynamicResource ControlFillColorSecondaryBrush}" Visibility="{Binding HasUpdateNotes, Converter={StaticResource BoolToVisibility}}">
+                  <StackPanel>
+                    <TextBlock Text="Was ist neu?" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <TextBlock Text="{Binding UpdateNotes}" TextWrapping="Wrap" FontSize="12.5" MaxHeight="180" />
+                  </StackPanel>
+                </Border>
                 <StackPanel Orientation="Horizontal">
                   <ui:Button Content="Nach Updates suchen" Icon="{ui:SymbolIcon ArrowSync24}" Command="{Binding CheckUpdateCommand}" Margin="0,0,8,0" />
                   <ui:Button Content="Jetzt installieren" Icon="{ui:SymbolIcon ArrowDownload24}" Appearance="Primary" Command="{Binding InstallUpdateCommand}"
@@ -424,8 +430,12 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
                   <ui:Button Content="Sicherung jetzt erstellen" Icon="{ui:SymbolIcon DatabaseArrowDown20}" Appearance="Primary" Command="{Binding CreateBackupCommand}" Margin="0,0,8,0" />
+                  <ui:Button Content="Datenbank prüfen" Icon="{ui:SymbolIcon ShieldCheckmark24}" Command="{Binding CheckHealthCommand}" Margin="0,0,8,0" />
+                  <ui:Button Content="Verkleinern" Command="{Binding VacuumCommand}" ToolTip="Gibt ungenutzten Platz in der Datenbankdatei frei (mit Sicherheitskopie)" Margin="0,0,8,0" />
+                  <ui:Button Content="Diagnose-Paket" Icon="{ui:SymbolIcon Bug24}" Command="{Binding CreateDiagnosticsCommand}" ToolTip="Fasst Version, Zähler und Protokolle ohne Personendaten für die Fehlersuche zusammen" Margin="0,0,8,0" />
                   <ui:Button Content="Ordner öffnen" Icon="{ui:SymbolIcon Folder24}" Command="{Binding OpenDataFolderCommand}" />
                 </StackPanel>
+                <TextBlock Text="{Binding HealthText}" Style="{StaticResource CardNote}" Margin="0,0,0,10" TextWrapping="Wrap" Visibility="{Binding HealthText.Length, Converter={StaticResource CountToVisibility}}" />
                 <TextBlock Text="Letzte Sicherungen" Style="{StaticResource FieldLabel}" />
                 <ItemsControl ItemsSource="{Binding Backups}">
                   <ItemsControl.ItemTemplate>

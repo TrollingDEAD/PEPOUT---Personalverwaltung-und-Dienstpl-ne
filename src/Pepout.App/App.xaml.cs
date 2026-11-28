@@ -101,6 +101,20 @@ public partial class App : Application
         }
         mainWindow.Show();
 
+        // Schnelle Integritätsprüfung im Hintergrund; bei Fehlern sofort Hinweis auf die Sicherungen
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var health = await DbHealth.CheckAsync();
+                if (!health.Ok)
+                    await Dispatcher.InvokeAsync(() => MessageBox.Show(
+                        $"{health.Message}\n\nBitte unter Einstellungen › Daten & Update eine Sicherung wiederherstellen und das Diagnose-Paket erstellen.",
+                        "PEPOUT – Datenbank prüfen", MessageBoxButton.OK, MessageBoxImage.Warning));
+            }
+            catch (Exception ex) { Log.Warning(ex, "Integritätsprüfung fehlgeschlagen"); }
+        });
+
         if (legacy is not null)
             MessageBox.Show($"Die Datenbank einer frühen Testversion wurde nicht übernommen, sondern gesichert:\n{legacy}\n\n" +
                             "PEPOUT beginnt mit einer frischen Datenbank. Deine Pläne kannst du über „Plan importieren“ erneut einlesen.",

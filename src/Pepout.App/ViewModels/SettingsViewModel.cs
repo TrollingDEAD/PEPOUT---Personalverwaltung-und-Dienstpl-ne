@@ -592,6 +592,53 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
         RestartApp();
     }
 
+    // ---- Datenbank-Gesundheit und Diagnose
+    [ObservableProperty] private string _healthText = "";
+    [ObservableProperty] private string _updateNotes = "";
+    public bool HasUpdateNotes => UpdateNotes.Length > 0;
+    partial void OnUpdateNotesChanged(string value) => OnPropertyChanged(nameof(HasUpdateNotes));
+
+    [RelayCommand]
+    private async Task CheckHealthAsync()
+    {
+        HealthText = "Prüfe …";
+        var r = await DbHealth.CheckAsync(full: true);
+        HealthText = $"{r.Message} Größe {r.SizeBytes / 1024.0 / 1024:0.0} MB, davon {r.ReclaimableBytes / 1024.0 / 1024:0.0} MB ungenutzt. " +
+                     (r.FreeDiskBytes < 0 ? "" : $"Frei auf dem Laufwerk: {r.FreeDiskBytes / 1024.0 / 1024 / 1024:0.0} GB.") +
+                     (r.FreeDiskBytes is >= 0 and < 500L * 1024 * 1024 ? " Achtung: wenig freier Speicher!" : "");
+    }
+
+    [RelayCommand]
+    private async Task VacuumAsync()
+    {
+        if (DataPaths.IsCustomFolder)
+        {
+            var ask = Dialogs.Show("Die Datenbank liegt in einem gemeinsamen Ordner. Das Verkleinern funktioniert nur, wenn kein anderer Rechner PEPOUT geöffnet hat.\n\nJetzt verkleinern?", "Datenbank verkleinern", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (ask != MessageBoxResult.Yes) return;
+        }
+        try
+        {
+            CreateBackup();   // Sicherheitskopie vorher
+            await DbHealth.VacuumAsync();
+            await CheckHealthAsync();
+            Message = "Datenbank verkleinert (Sicherung vorher erstellt).";
+        }
+        catch (Exception ex) { Message = "Verkleinern fehlgeschlagen: " + ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task CreateDiagnosticsAsync()
+    {
+        try
+        {
+            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            var file = await DiagnosticsPackage.CreateAsync(Directory.Exists(desktop) ? desktop : DataPaths.LocalFolder, dbFactory, Version);
+            Message = $"Diagnose-Paket erstellt: {file}";
+            DiagnosticsPackage.Reveal(file);
+        }
+        catch (Exception ex) { Message = "Diagnose-Paket fehlgeschlagen: " + ex.Message; }
+    }
+
     [RelayCommand] private void OpenDataFolder() => Open(DataPaths.AppData);
     [RelayCommand] private void OpenBackupFolder() { Directory.CreateDirectory(DataPaths.Backups); Open(DataPaths.Backups); }
     [RelayCommand] private void OpenLogFolder() { Directory.CreateDirectory(DataPaths.Logs); Open(DataPaths.Logs); }
@@ -610,6 +657,7 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
         UpdateStatus = "Suche nach Updates …";
         var v = await updates.CheckAsync();
         UpdateAvailable = v is not null;
+        UpdateNotes = v is null ? "" : updates.PendingNotes;
         UpdateStatus = v is null ? "Du hast die neueste Version." : $"Version {v} ist verfügbar.";
     }
 

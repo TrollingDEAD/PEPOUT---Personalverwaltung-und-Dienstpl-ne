@@ -18,6 +18,9 @@ public class UpdateService(ILogger<UpdateService> log)
     private UpdateManager? Manager => _lazy.Value;
     private UpdateInfo? _pending;
 
+    /// <summary>Was ist neu? Hinweistext des gefundenen Updates (Markdown aus den Release-Notizen), sonst leer.</summary>
+    public string PendingNotes => _pending?.TargetFullRelease.NotesMarkdown?.Trim() ?? "";
+
     public bool IsInstalled => Manager?.IsInstalled == true;
     public string CurrentVersion => Manager?.CurrentVersion?.ToString() ?? "Entwicklungsversion";
 
