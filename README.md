@@ -4,21 +4,28 @@ Windows-Desktop-App (C# / .NET 10 / WPF) zur Dienstplanerstellung und Personalve
 
 ## Funktionen
 
-- **Planen:** Wochenplan mit Live-Prüfung, Tagesansicht, Einzelplan (4–12 Wochen oder Jahr, Druck/Bild), Standardwochen A/B und eigene Vorlagen, Wünsche, Rückgängig/Wiederholen, Dienste tauschen, **Automatisch füllen** (Standardwoche + Lücken)
-- **Regeln:** 14 Prüfungen einstellbar, eigene Regeln (Fähigkeit/Besetzung im Zeitfenster), verbindliche Regeln je Person, abweichende Öffnungstage und Feiertage
+- **Planen:** Wochenplan mit Live-Prüfung, Tagesansicht, Einzelplan (4–12 Wochen oder Jahr), Standardwochen A/B und eigene Vorlagen, Wünsche, Tauschbörse, Rückgängig/Wiederholen, Dienste tauschen, Veröffentlichen mit Änderungsmarkierung, **Automatisch füllen** mit drei Varianten und Kennzahlen
+- **Regeln:** 16 Prüfungen einstellbar, eigene Regeln (Fähigkeit/Besetzung mindestens, höchstens abwesend), verbindliche Regeln je Person, abweichende Öffnungstage und Feiertage, Qualifikationen mit Ablaufdatum
 - **Abwesenheit:** Urlaubsplanung mit Auswirkungsanalyse und Alternativvorschlägen, Sperren, Krankenstand
-- **Auswerten:** Stundenkonten, Fairness, Personalbedarf, Wochenverlauf; Zeiterfassung mit mehreren Buchungen pro Tag und CSV-Export
-- **Mehrere Filialen**, alle Daten lokal in SQLite, tägliche Sicherung mit Wiederherstellen, Selbst-Update über GitHub
+- **Auswerten:** Stundenkonten, Fairness, Personalbedarf, Wochenverlauf, Vorjahres- und Filialvergleich; Szenario „Was wäre, wenn jemand ausfällt?“
+- **Zeit und Geld:** Zeiterfassung mit mehreren Buchungen pro Tag, Abrechnung mit Zuschlägen, Kosten, Budget und Verdienstgrenzen, Vertragshistorie, Lohn-Export (CSV)
+- **Weitergeben:** Aushang und Einzelplan als Druck, PDF oder Bild; Einzelplan als Kalenderdatei (.ics)
+- **Betrieb:** Mehrere Filialen, Daten lokal in SQLite oder in einem gemeinsamen Ordner mehrerer Rechner, Benutzerkonten mit Rollen (Lesen/Planen/Leitung), Änderungsprotokoll, tägliche Sicherung mit Wiederherstellen, Datenbank-Prüfung, Diagnose-Paket, Import aus .ods und .xlsx, Selbst-Update über GitHub
 
 ### Tastenkürzel
 
 | Taste | Wirkung |
 |---|---|
+| Strg+K | Befehlspalette: Seiten, Personen, „KW 24“ oder Datum eintippen |
 | Strg+1 … 9 | Cockpit, Wochenplan, Tagesansicht, Einzelplan, Zeiterfassung, Urlaub, Auswertung, Mitarbeiter, Regeln |
-| Alt+← / Alt+→ | Zeitraum zurück / vor (Wochenplan, Tagesansicht, Einzelplan, Zeiterfassung) |
+| Alt+← / Alt+→ | Zeitraum zurück / vor (Wochenplan, Tagesansicht, Einzelplan, Zeiterfassung, Abrechnung) |
 | Strg+Pos1 | auf heute springen |
 | Strg+Z / Strg+Y | Änderung im Wochenplan rückgängig / wiederholen |
+| Pfeiltasten | durch die Felder im Wochenplan und in den Standardwochen |
 
+### Gemeinsames Planen auf mehreren Rechnern
+
+Einstellungen › Daten & Update › „Datenordner ändern …“ verlegt die Datenbank in einen gemeinsamen Ordner (z. B. Netzlaufwerk). Jede laufende App zeigt, wer sonst noch geöffnet hat, und meldet Änderungen anderer Rechner mit „Neu laden“. Das ist ein Hinweis- und Warnsystem, keine automatische Zusammenführung: dieselbe Woche besser nicht gleichzeitig bearbeiten.
 ## Aufbau
 
 | Projekt | Zweck |

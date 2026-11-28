@@ -54,12 +54,28 @@ public partial class DashboardViewModel : ObservableObject, IPage
     private readonly ImportWorkflow _import;
     private readonly PlanViewModel _plan;
     private readonly DayViewModel _day;
+    private readonly UiSettings _ui;
 
     public DashboardViewModel(WeekRepository weeks, IDbContextFactory<PepoutDbContext> dbFactory, BranchContext branch,
-        ImportWorkflow import, PlanViewModel plan, DayViewModel day)
+        ImportWorkflow import, PlanViewModel plan, DayViewModel day, UiSettings ui)
     {
-        _weeks = weeks; _dbFactory = dbFactory; _branch = branch; _import = import; _plan = plan; _day = day;
+        _weeks = weeks; _dbFactory = dbFactory; _branch = branch; _import = import; _plan = plan; _day = day; _ui = ui;
     }
+
+    // ---- Cockpit anpassen: Bereiche ein- und ausblenden (gilt pro Rechner)
+    private bool Shown(string key) => !_ui.HiddenCockpit.Contains(key);
+    private void SetShown(string key, bool value)
+    {
+        if (value) _ui.HiddenCockpit.Remove(key); else if (!_ui.HiddenCockpit.Contains(key)) _ui.HiddenCockpit.Add(key);
+        _ui.Save();
+    }
+
+    public bool ShowKpis { get => Shown("kpis"); set { SetShown("kpis", value); OnPropertyChanged(); } }
+    public bool ShowActions { get => Shown("actions"); set { SetShown("actions", value); OnPropertyChanged(); } }
+    public bool ShowLists { get => Shown("lists"); set { SetShown("lists", value); OnPropertyChanged(); } }
+    public bool ShowToday { get => Shown("today"); set { SetShown("today", value); OnPropertyChanged(); } }
+    public bool ShowDays { get => Shown("days"); set { SetShown("days", value); OnPropertyChanged(); } }
+    public bool ShowWeeks { get => Shown("weeks"); set { SetShown("weeks", value); OnPropertyChanged(); } }
 
     [ObservableProperty] private string _greeting = "";
     [ObservableProperty] private string _subtitle = "";

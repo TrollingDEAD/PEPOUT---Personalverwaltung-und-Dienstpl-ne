@@ -105,6 +105,7 @@ public class PayGrid : UserControl
         Put(g, HeadCell("Zuschläge"), 0, 3 + rules);
         Put(g, HeadCell("Gesamt"), 0, 4 + rules);
         Put(g, HeadCell("Verdienstgrenze"), 0, 5 + rules);
+        if (rules == 0) Put(g, Cell(Palette.KeyHeader), 0, 6);   // der dehnbare Rest bekommt den Kopfbalken mit
         return g;
     }
 
@@ -221,6 +222,7 @@ public class PayGrid : UserControl
         Put1(Text(Euro(vm.Rows.Sum(r => r.Line.SurchargeCost)), 12.5, true), 3 + rules);
         Put1(Text(Euro(vm.Rows.Sum(r => r.Line.Cost)), 13, true), 4 + rules);
         Put1(Text("", 12), 5 + rules);
+        if (rules == 0) Put1(Text("", 12), 6);
         return g;
     }
 }

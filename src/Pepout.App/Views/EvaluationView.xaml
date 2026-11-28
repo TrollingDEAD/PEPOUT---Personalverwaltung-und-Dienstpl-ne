@@ -65,6 +65,9 @@
         <RadioButton Style="{StaticResource PillRadio}" GroupName="EvalTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=3}">
           <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="CalendarWeekNumbers24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Wochenverlauf" /></StackPanel>
         </RadioButton>
+        <RadioButton Style="{StaticResource PillRadio}" GroupName="EvalTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=4}">
+          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="ArrowTrendingLines24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Vergleich" /></StackPanel>
+        </RadioButton>
       </StackPanel>
     </DockPanel>
 
@@ -84,6 +87,10 @@
       </ItemsControl>
       <ItemsControl ItemsSource="{Binding HistoryKpis}" ItemTemplate="{StaticResource KpiChip}"
                     Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=3}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      </ItemsControl>
+      <ItemsControl ItemsSource="{Binding CompareKpis}" ItemTemplate="{StaticResource KpiChip}"
+                    Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=4}">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       </ItemsControl>
     </Grid>
@@ -221,6 +228,83 @@
         </ScrollViewer>
       </DockPanel>
     </Border>
+
+    <!-- ============================================================ 5. Vergleich -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=4}">
+      <StackPanel>
+        <TextBlock Text="{Binding CompareNote}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" Margin="2,0,0,8" />
+
+        <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12">
+          <StackPanel>
+            <Grid Background="{DynamicResource ControlFillColorSecondaryBrush}">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="170" /><ColumnDefinition Width="170" /><ColumnDefinition Width="110" /></Grid.ColumnDefinitions>
+              <TextBlock Text="Dieses Jahr gegen Vorjahr" FontWeight="SemiBold" Margin="16,9" />
+              <TextBlock Grid.Column="1" Text="Dieses Jahr" FontWeight="SemiBold" HorizontalAlignment="Right" Margin="0,9,16,9" />
+              <TextBlock Grid.Column="2" Text="Vorjahr" FontWeight="SemiBold" HorizontalAlignment="Right" Margin="0,9,16,9" />
+              <TextBlock Grid.Column="3" Text="Änderung" FontWeight="SemiBold" HorizontalAlignment="Right" Margin="0,9,16,9" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding CompareRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                    <Grid MinHeight="36">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="170" /><ColumnDefinition Width="170" /><ColumnDefinition Width="110" /></Grid.ColumnDefinitions>
+                      <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Margin="16,0" />
+                      <TextBlock Grid.Column="1" Text="{Binding Current}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" />
+                      <TextBlock Grid.Column="2" Text="{Binding Previous}" Opacity="0.75" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" />
+                      <TextBlock Grid.Column="3" Text="{Binding Delta}" Foreground="{Binding Brush}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="Nach Abteilung" FontWeight="SemiBold" Margin="16,10" />
+            <ItemsControl ItemsSource="{Binding CompareDepartments}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                    <Grid MinHeight="36">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="250" /><ColumnDefinition Width="250" /><ColumnDefinition Width="80" /></Grid.ColumnDefinitions>
+                      <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Margin="16,0" />
+                      <TextBlock Grid.Column="1" Text="{Binding Current}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" />
+                      <TextBlock Grid.Column="2" Text="{Binding Previous}" Opacity="0.75" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" />
+                      <Ellipse Grid.Column="3" Width="10" Height="10" Fill="{Binding Brush}" HorizontalAlignment="Right" Margin="0,0,24,0" ToolTip="Grün: Krankenquote gesunken, orange: gestiegen" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Padding="0" Visibility="{Binding HasBranchCompare, Converter={StaticResource BoolToVisibility}}">
+          <StackPanel>
+            <TextBlock Text="Filialen im Vergleich (dieses Jahr)" FontWeight="SemiBold" Margin="16,10" />
+            <ItemsControl ItemsSource="{Binding BranchRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                    <Grid MinHeight="36">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="110" /><ColumnDefinition Width="150" /><ColumnDefinition Width="120" /><ColumnDefinition Width="120" /></Grid.ColumnDefinitions>
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="16,0" />
+                      <TextBlock Grid.Column="1" Text="{Binding People, StringFormat='{}{0} Personen'}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" />
+                      <TextBlock Grid.Column="2" Text="{Binding HoursPerPerson, StringFormat='{}{0}/Woche'}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" />
+                      <TextBlock Grid.Column="3" Text="{Binding SickRate, StringFormat='{}{0} krank'}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" />
+                      <TextBlock Grid.Column="4" Text="{Binding VacationRate, StringFormat='{}{0} Urlaub'}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
 
     <!-- ============================================================ 4. Wochenverlauf -->
     <Border Style="{StaticResource Card}" Padding="0" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=3}">

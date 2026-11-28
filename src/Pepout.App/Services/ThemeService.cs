@@ -16,6 +16,8 @@ public class UiSettings
     public int? LastBranchId { get; set; }
     /// <summary>Der Willkommensdialog wurde schon gezeigt.</summary>
     public bool WelcomeShown { get; set; }
+    /// <summary>Ausgeblendete Bereiche im Cockpit (kpis, actions, lists, today, days, weeks).</summary>
+    public List<string> HiddenCockpit { get; set; } = [];
 
     private static string FilePath => Path.Combine(DataPaths.SettingsFolder, "ui-settings.json");
 

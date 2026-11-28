@@ -267,8 +267,16 @@ public class StandardWeekGrid : UserControl
         tb.GotKeyboardFocus += (_, _) => tb.SelectAll();
         tb.PreviewKeyDown += (_, e) =>
         {
-            if (e.Key != Key.Enter) return;
-            tb.MoveFocus(new TraversalRequest(FocusNavigationDirection.Down));
+            var dir = e.Key switch
+            {
+                Key.Enter or Key.Down => FocusNavigationDirection.Down,
+                Key.Up => FocusNavigationDirection.Up,
+                Key.Left when tb.CaretIndex == 0 || tb.SelectionLength == tb.Text.Length => FocusNavigationDirection.Left,
+                Key.Right when tb.CaretIndex == tb.Text.Length || tb.SelectionLength == tb.Text.Length => FocusNavigationDirection.Right,
+                _ => (FocusNavigationDirection?)null,
+            };
+            if (dir is null) return;
+            tb.MoveFocus(new TraversalRequest(dir.Value));
             e.Handled = true;
         };
         return tb;

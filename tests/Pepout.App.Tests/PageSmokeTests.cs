@@ -81,6 +81,35 @@ public class PageSmokeTests(AppFixture app)
     }
 
     [Fact]
+    public async Task Auto_plan_publication_and_palette_windows_load_without_errors()
+    {
+        await app.RunAsync(async () =>
+        {
+            lock (app.Bindings.Errors) app.Bindings.Errors.Clear();
+            var date = new DateOnly(2026, 3, 2);
+            var emp = (await app.EmployeesAsync())[0];
+            var entry = new Pepout.Core.Planning.ShiftEntry(Pepout.Core.Models.AssignmentKind.Work, new TimeOnly(9, 30), new TimeOnly(18, 0), 30);
+            var change = new Pepout.Core.Planning.AutoChange(emp.Id, date, entry, "Test", false, "Soll 40 · bisher 0 → 8 Std");
+            var result = new Pepout.Core.Planning.AutoPlanResult([change], [], []);
+            var variant = new Pepout.Core.Planning.AutoPlanVariant("Ausgewogen", "Beschreibung", result, new Pepout.Core.Planning.AutoPlanMetrics(0, 1.5, 0, 2));
+            var auto = new AutoPlanWindow([variant, variant, variant], new Dictionary<int, string> { [emp.Id] = emp.DisplayName }, "A", _ => Task.CompletedTask);
+            auto.Measure(new Size(1000, 700));
+
+            var pub = new Pepout.Core.Models.PlanPublication { Version = 1, PublishedAt = DateTime.Now, PublishedBy = "Test", Note = "x" };
+            var pubWindow = new PublicationsWindow("KW 10", [pub], _ => 0, _ => Task.CompletedTask);
+            pubWindow.Measure(new Size(760, 520));
+
+            var palette = new CommandPaletteWindow(app.Get<Pepout.App.Services.CommandPaletteService>());
+            palette.Measure(new Size(620, 400));
+            await auto.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+        });
+
+        string[] errors;
+        lock (app.Bindings.Errors) errors = [.. app.Bindings.Errors];
+        Assert.True(errors.Length == 0, string.Join("\n", errors.Take(5)));
+    }
+
+    [Fact]
     public async Task Pdf_and_png_export_produce_valid_files()
     {
         var dir = System.IO.Path.Combine(TestEnvironment.DataDir, "export");
