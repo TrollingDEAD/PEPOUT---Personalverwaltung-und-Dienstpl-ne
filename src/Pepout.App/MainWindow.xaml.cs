@@ -12,9 +12,12 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly UiSettings _ui;
 
-    public MainWindow(ShellViewModel vm, UiSettings ui)
+    private readonly CommandPaletteService _palette;
+
+    public MainWindow(ShellViewModel vm, UiSettings ui, CommandPaletteService palette)
     {
         _ui = ui;
+        _palette = palette;
         InitializeComponent();
         DataContext = vm;
         Loaded += async (_, _) => await vm.StartCommand.ExecuteAsync(null);
@@ -32,6 +35,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (DataContext is not ShellViewModel shell) return;
         var mods = Keyboard.Modifiers;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        if (mods == ModifierKeys.Control && key == Key.K)
+        {
+            new CommandPaletteWindow(_palette).Show();
+            e.Handled = true;
+            return;
+        }
 
         if (mods == ModifierKeys.Control && key is >= Key.D1 and <= Key.D9)
         {

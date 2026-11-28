@@ -197,6 +197,13 @@ public partial class PersonPlanViewModel(WeekRepository weeks, BranchContext bra
             System.Printing.PageMediaSizeName.ISOA4, System.Printing.PageOrientation.Landscape);
     }
 
+    /// <summary>Zeigt den Einzelplan einer bestimmten Person (z. B. aus der Befehlspalette).</summary>
+    public async Task ShowEmployeeAsync(int employeeId)
+    {
+        if (Employees.Count == 0) await OnShownAsync();
+        SelectedEmployee = Employees.FirstOrDefault(e => e.Id == employeeId) ?? SelectedEmployee;
+    }
+
     public async Task OnShownAsync()
     {
         var keep = SelectedEmployee?.Id;
