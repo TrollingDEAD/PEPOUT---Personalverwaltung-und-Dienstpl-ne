@@ -16,15 +16,16 @@ public class ImportWorkflow(PlanImportService import)
     public async Task RunAsync()
     {
         var owner = Application.Current.MainWindow;
-        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "OpenDocument-Tabelle (*.ods)|*.ods", Title = "Dienstplan importieren" };
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Tabellen (*.ods, *.xlsx)|*.ods;*.xlsx;*.xlsm|OpenDocument-Tabelle (*.ods)|*.ods|Excel-Arbeitsmappe (*.xlsx)|*.xlsx;*.xlsm", Title = "Dienstplan importieren" };
         if (dlg.ShowDialog(owner) != true) return;
         var path = dlg.FileName;
+        var excel = OdsPlanImporter.IsExcel(path);
 
         try
         {
             IReadOnlyList<string> sheets;
             Mouse.OverrideCursor = Cursors.Wait;
-            try { sheets = await Task.Run(() => { using var f = File.OpenRead(path); return OdsPlanImporter.ListSheets(f); }); }
+            try { sheets = await Task.Run(() => { using var f = File.OpenRead(path); return excel ? OdsPlanImporter.ListSheetsXlsx(f) : OdsPlanImporter.ListSheets(f); }); }
             finally { Mouse.OverrideCursor = null; }
 
             var weekSheets = sheets.Where(s => s.StartsWith("KW", StringComparison.OrdinalIgnoreCase)).ToList();
@@ -45,7 +46,7 @@ public class ImportWorkflow(PlanImportService import)
             {
                 foreach (var sheet in picker.Selected)
                 {
-                    try { plans.Add(await Task.Run(() => { using var f = File.OpenRead(path); return OdsPlanImporter.Read(f, sheet); })); }
+                    try { plans.Add(await Task.Run(() => { using var f = File.OpenRead(path); return excel ? OdsPlanImporter.ReadXlsx(f, sheet) : OdsPlanImporter.Read(f, sheet); })); }
                     catch (InvalidDataException ex) { failed.Add($"{sheet}: {ex.Message}"); }
                 }
             }
@@ -63,7 +64,7 @@ public class ImportWorkflow(PlanImportService import)
                 $"{plans.Count} Woche(n): {string.Join(", ", plans.Select(p => $"{p.Sheet} ({p.Monday:dd.MM.yyyy})"))}\n" +
                 $"{first.Employees.Count} Mitarbeiter in {first.Employees.Select(x => x.Department).Distinct().Count()} Abteilungen.\n\n" +
                 "Vorhandene Mitarbeiter (gleicher Name) werden aktualisiert, die Einträge dieser Wochen überschrieben.\nImportieren?" +
-                (warnings > 0 ? $"\n\nHinweise: {warnings} Felder nicht erkannt." : "") +
+                (warnings > 0 ? $"\n\nHinweise: {warnings} Felder nicht erkannt:\n  " + string.Join("\n  ", plans.SelectMany(p => p.Warnings).Take(8)) + (warnings > 8 ? "\n  …" : "") : "") +
                 (hasSkills || hasStaff ? $"\n\nZusätzlich gefunden und übernommen: {string.Join(", ", new[] { hasSkills ? "Fähigkeiten" : null, hasStaff ? "Mitarbeiter-Stammdaten (Soll, Urlaubsanspruch, Übertrag)" : null }.Where(x => x is not null))}." : "") +
                 (failed.Count > 0 ? $"\n\nÜbersprungen: {string.Join(", ", failed)}" : ""),
                 "Import", MessageBoxButton.YesNo, MessageBoxImage.Question);
@@ -76,8 +77,8 @@ public class ImportWorkflow(PlanImportService import)
             Mouse.OverrideCursor = Cursors.Wait;
             try
             {
-                if (hasSkills) skills = await Task.Run(() => { using var f = File.OpenRead(path); return MasterImport.ParseSkills(OdsPlanImporter.ReadTable(f, "Fähigkeiten")); });
-                if (hasStaff) staff = await Task.Run(() => { using var f = File.OpenRead(path); return MasterImport.ParseStaff(OdsPlanImporter.ReadTable(f, "Mitarbeiter")); });
+                if (hasSkills) skills = await Task.Run(() => { using var f = File.OpenRead(path); return MasterImport.ParseSkills(excel ? OdsPlanImporter.ReadTableXlsx(f, "Fähigkeiten") : OdsPlanImporter.ReadTable(f, "Fähigkeiten")); });
+                if (hasStaff) staff = await Task.Run(() => { using var f = File.OpenRead(path); return MasterImport.ParseStaff(excel ? OdsPlanImporter.ReadTableXlsx(f, "Mitarbeiter") : OdsPlanImporter.ReadTable(f, "Mitarbeiter")); });
             }
             catch (InvalidDataException) { /* Stammdaten sind optional: Plan ist schon importiert */ }
             finally { Mouse.OverrideCursor = null; }
