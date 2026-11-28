@@ -267,6 +267,39 @@ public class WorkflowTests(AppFixture app)
     }
 
     [Fact]
+    public async Task Swap_board_hands_a_shift_over_after_checking_the_rules()
+    {
+        var plan = await FreshPlanAsync();
+        await app.RunAsync(() => { Cell(plan, "Anders", 2).Text = "1"; return Task.CompletedTask; });
+        await AppFixture.EventuallyAsync(async () => (await app.AssignmentsAsync(Monday, Monday.AddDays(6))).Count == 1);
+
+        var emps = await app.EmployeesAsync();
+        var board = app.Get<SwapBoardViewModel>();
+        await app.RunAsync(async () =>
+        {
+            await board.LoadAsync();
+            board.OfferEmployee = board.Employees.First(e => e.LastName == "Anders");
+            board.OfferDate = Monday.AddDays(2).ToDateTime(TimeOnly.MinValue);
+            board.OfferNote = "Arzttermin";
+            await board.CreateOfferCommand.ExecuteAsync(null);
+        });
+        var card = Assert.Single(board.Offers);
+        Assert.Equal("Arzttermin", card.Note);
+
+        card.NewInterested = board.Employees.First(e => e.LastName == "Berger");
+        await app.RunAsync(() => board.AddInterestedCommand.ExecuteAsync(card));
+        var row = Assert.Single(board.Offers.Single().Interested);
+        Assert.True(row.IsClean, row.Verdict);
+
+        await app.RunAsync(() => board.AcceptCommand.ExecuteAsync(row));
+
+        var after = await app.AssignmentsAsync(Monday, Monday.AddDays(6));
+        var shift = Assert.Single(after);
+        Assert.Equal(emps.First(e => e.LastName == "Berger").Id, shift.EmployeeId);
+        Assert.Empty(board.Offers);   // übernommene Angebote verschwinden aus der offenen Liste
+    }
+
+    [Fact]
     public async Task Data_version_changes_with_every_save_so_cached_evaluations_refresh()
     {
         var before = DataVersion.Current;

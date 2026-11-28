@@ -9,7 +9,7 @@ namespace Pepout.App.Tests;
 public class PageSmokeTests(AppFixture app)
 {
     public static IEnumerable<object[]> Pages() =>
-        new[] { "dashboard", "plan", "day", "person", "standard", "wishes", "skills", "rules", "vacation", "sick", "time", "pay", "scenario", "audit", "evaluation", "posting", "employees", "settings" }
+        new[] { "dashboard", "plan", "day", "person", "standard", "wishes", "skills", "rules", "vacation", "sick", "time", "pay", "scenario", "audit", "swaps", "evaluation", "posting", "employees", "settings" }
             .Select(k => new object[] { k });
 
     [Theory]
