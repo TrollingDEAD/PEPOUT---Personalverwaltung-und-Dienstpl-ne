@@ -64,7 +64,6 @@ public partial class App : Application
             })
             .Build();
 
-        Accessibility.Register();
         DispatcherUnhandledException += (_, ex) =>
         {
             Log.Error(ex.Exception, "Unbehandelter Fehler");

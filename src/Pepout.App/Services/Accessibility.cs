@@ -7,7 +7,7 @@ namespace Pepout.App.Services;
 /// <summary>Barrierefreiheit: Knöpfe nur mit Symbol bekommen ihren Hinweistext als Namen für Screenreader.</summary>
 public static class Accessibility
 {
-    public static void Register() =>
+    public static void Install() =>
         EventManager.RegisterClassHandler(typeof(ButtonBase), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) => NameFromToolTip(s as ButtonBase)));
 
     public static void NameFromToolTip(ButtonBase? button)

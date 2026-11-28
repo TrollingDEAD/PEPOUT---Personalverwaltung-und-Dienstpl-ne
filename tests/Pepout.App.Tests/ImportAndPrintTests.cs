@@ -133,8 +133,8 @@ public class ImportAndPrintTests(AppFixture app)
         {
             var a = new System.Windows.Controls.Button { ToolTip = "Vorherige Woche" };
             var b = new System.Windows.Controls.Button { Content = "Speichern", ToolTip = "Alles sichern" };
-            Accessibility.NameFromToolTip(a);
-            Accessibility.NameFromToolTip(b);
+            Pepout.App.Services.Accessibility.NameFromToolTip(a);
+            Pepout.App.Services.Accessibility.NameFromToolTip(b);
             return Task.FromResult((System.Windows.Automation.AutomationProperties.GetName(a), System.Windows.Automation.AutomationProperties.GetName(b)));
         });
         Assert.Equal("Vorherige Woche", iconOnly);
