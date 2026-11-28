@@ -58,6 +58,29 @@ public class PageSmokeTests(AppFixture app)
     }
 
     [Fact]
+    public async Task Swap_and_replacement_windows_load_without_binding_errors()
+    {
+        await app.RunAsync(async () =>
+        {
+            lock (app.Bindings.Errors) app.Bindings.Errors.Clear();
+            var date = new DateOnly(2026, 3, 2);
+            var shift = new Pepout.Core.Planning.ShiftEntry(Pepout.Core.Models.AssignmentKind.Work, new TimeOnly(9, 30), new TimeOnly(18, 0), 30);
+            var employees = await app.EmployeesAsync();
+
+            var swap = new SwapWindow("Frau Test", date, shift, [new Pepout.Core.Planning.SwapOption(employees[0], shift, ["Beispiel"], Pepout.Core.Planning.CheckSeverity.Warning)], _ => Task.CompletedTask);
+            swap.Measure(new Size(800, 600));
+            var gap = new Pepout.Core.Planning.Gap(date, new TimeOnly(10, 0), new TimeOnly(14, 0), "Kasse");
+            var replace = new ReplacementWindow(gap, [], _ => Task.CompletedTask);
+            replace.Measure(new Size(800, 600));
+            await swap.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+        });
+
+        string[] errors;
+        lock (app.Bindings.Errors) errors = [.. app.Bindings.Errors];
+        Assert.True(errors.Length == 0, string.Join("\n", errors.Take(5)));
+    }
+
+    [Fact]
     public async Task Every_navigation_key_in_the_shortcut_list_exists()
     {
         await app.RunAsync(() =>

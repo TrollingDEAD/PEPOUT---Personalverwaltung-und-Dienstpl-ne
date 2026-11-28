@@ -17,6 +17,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        Services.Accessibility.Install();
         Directory.CreateDirectory(DataPaths.AppData);
 
         BackupDatabase();
