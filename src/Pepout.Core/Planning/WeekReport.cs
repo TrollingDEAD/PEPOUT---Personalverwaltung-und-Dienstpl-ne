@@ -9,7 +9,7 @@ public record WeekReport(string Title, string Subtitle, IReadOnlyList<ReportSect
 {
     private static readonly string[] Days = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
-    public static WeekReport Build(WeekContext ctx, string branchName)
+    public static WeekReport Build(WeekContext ctx, string branchName, IReadOnlyList<string>? changesSincePublish = null, string? publicationText = null)
     {
         var week = WeekMath.IsoWeek(ctx.Monday);
         var sections = new List<ReportSection>();
@@ -40,6 +40,16 @@ public record WeekReport(string Title, string Subtitle, IReadOnlyList<ReportSect
             .Select(g => $"{names[g.Key.EmployeeId]}: {away[g.Key.Kind]} ({string.Join(", ", g.OrderBy(a => a.Date).Select(a => Days[a.Date.DayNumber - ctx.Monday.DayNumber]))})")
             .Order().ToList();
         sections.Add(new ReportSection(absences.Count == 0 ? "Abwesenheiten" : $"Abwesenheiten: {absences.Count}", absences.Count == 0 ? ["Keine."] : absences));
+
+        if (publicationText is not null)
+        {
+            var changes = changesSincePublish ?? [];
+            var lines = new List<string> { publicationText };
+            lines.AddRange(changes.Take(30));
+            if (changes.Count > 30) lines.Add($"… und {changes.Count - 30} weitere");
+            sections.Add(new ReportSection(changes.Count == 0 ? "Aushang" : $"Änderungen seit dem Aushang: {changes.Count}", lines,
+                changes.Count == 0 ? CheckSeverity.Ok : CheckSeverity.Warning));
+        }
 
         return new WeekReport($"Wochenbericht KW {week}", $"{branchName} · {ctx.Monday:dd.MM.} – {ctx.Monday.AddDays(6):dd.MM.yyyy}", sections);
     }

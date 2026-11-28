@@ -10,6 +10,8 @@ public static class WhatsNew
         "• Import-Prüfung: neue Personen, doppelte Namen und auffällige Zeiten vor der Übernahme\n" +
         "• Automatische Sicherung vor Import und vor dem Löschen einer Filiale\n" +
         "• Krankmeldung bietet bei entstehender Lücke sofort Einspringer an\n" +
+        "• Vektor-PDF (scharf, klein, durchsuchbar) und Wochenbericht als PDF\n" +
+        "• Mehrfachauswahl im Plan: Umschalt+Pfeil oder Umschalt+Klick, dann Entf oder Strg+C/V\n" +
         "• Hoher Kontrast folgt der Windows-Einstellung";
 
     /// <summary>Zeigt den Text, wenn die Version seit dem letzten Start gewechselt hat (nicht beim allerersten Start).</summary>

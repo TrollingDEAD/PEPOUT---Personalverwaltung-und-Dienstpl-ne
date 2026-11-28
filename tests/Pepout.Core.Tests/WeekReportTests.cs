@@ -27,4 +27,14 @@ public class WeekReportTests
         Assert.Contains(away.Lines, l => l == "Probe: Krank (Mo, Di)");
         Assert.Contains(report.Sections, s => s.Title.StartsWith("Stunden") && s.Lines.Any(l => l.Contains("-")));   // Ida: 0 von 40 Std
     }
+
+    [Fact]
+    public void Report_shows_changes_since_publication()
+    {
+        var monday = new DateOnly(2026, 3, 2);
+        var report = WeekReport.Build(new WeekContext(monday, new BranchConfig(), [], []), "F", ["Probe, Mo 02.03.: 9:30-18:00 → leer"], "Stand 1");
+        var s = report.Sections.Single(x => x.Title.StartsWith("Änderungen seit dem Aushang: 1"));
+        Assert.Equal(CheckSeverity.Warning, s.Severity);
+        Assert.Contains(s.Lines, l => l.Contains("→ leer"));
+    }
 }

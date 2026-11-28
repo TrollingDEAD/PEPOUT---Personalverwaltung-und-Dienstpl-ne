@@ -198,8 +198,15 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
     public void ClearPending() { PendingFocus = null; PendingGap = null; }
 
     /// <summary>Wochenbericht für die aktuelle Woche.</summary>
-    public WeekReport BuildReport() =>
-        WeekReport.Build(new WeekContext(Monday, Config, _employeeList, _assignments, _extras, _before), branch.Current.Name);
+    public WeekReport BuildReport()
+    {
+        var changes = new List<string>();
+        if (_publication is not null)
+            foreach (var row in Rows.Where(r => !r.IsHeader))
+                foreach (var cell in row.Cells.Where(c => c.ChangedSincePublish))
+                    changes.Add($"{row.Title}, {DayShort(cell.Date.DayNumber - Monday.DayNumber)}: {ShiftParser.Format(_published.GetValueOrDefault((row.Employee!.Id, cell.Date), ShiftEntry.Unplanned)) switch { "" => "leer", var o => o }} → {(cell.Text is { Length: > 0 } t ? t : "leer")}");
+        return WeekReport.Build(new WeekContext(Monday, Config, _employeeList, _assignments, _extras, _before), branch.Current.Name, changes, _publication is null ? null : PublicationText);
+    }
 
     /// <summary>Einsatz-Assistent: wer kann diese Lücke füllen?</summary>
     public IReadOnlyList<Candidate> FindReplacements(Gap gap, int? excludeEmployeeId = null) =>

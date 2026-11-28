@@ -9,8 +9,9 @@ Windows-Desktop-App (C# / .NET 10 / WPF) zur Dienstplanerstellung und Personalve
 - **Abwesenheit:** Urlaubsplanung mit Auswirkungsanalyse und Alternativvorschlägen, Sperren, Krankenstand
 - **Auswerten:** Stundenkonten, Fairness, Personalbedarf, Wochenverlauf, Vorjahres- und Filialvergleich; Szenario „Was wäre, wenn jemand ausfällt?“
 - **Zeit und Geld:** Zeiterfassung mit mehreren Buchungen pro Tag, Abrechnung mit Zuschlägen, Kosten, Budget und Verdienstgrenzen, Vertragshistorie, Lohn-Export (CSV)
-- **Weitergeben:** Aushang und Einzelplan als Druck, PDF (durchsuchbar, Text kopierbar) oder Bild; Einzelplan als Kalenderdatei (.ics)
-- **Komfort:** Navigation mit einklappbaren Gruppen, Windows-Meldungen bei wichtigen Hinweisen (je Hinweis höchstens einmal pro Tag, abschaltbar in den Einstellungen), automatischer hoher Kontrast bei aktivierter Windows-Einstellung
+- **Weitergeben:** Aushang und Einzelplan als Druck, PDF (Vektor: scharf in jeder Größe, Text durchsuchbar) oder Bild; Wochenbericht für die Leitung als PDF; Einzelplan als Kalenderdatei (.ics)
+- **Sicherheit beim Import:** Prüfbericht vor der Übernahme (neue Personen, doppelte Namen, auffällige Zeiten) und automatische Sicherung vor Import und Filial-Löschung
+- **Komfort:** Mehrfachauswahl im Plan (Umschalt+Pfeil/Klick, Entf, Strg+C/V), Krankmeldung bietet bei Lücke sofort Einspringer an; Navigation mit einklappbaren Gruppen, Windows-Meldungen bei wichtigen Hinweisen (je Hinweis höchstens einmal pro Tag, abschaltbar in den Einstellungen), automatischer hoher Kontrast bei aktivierter Windows-Einstellung
 - **Betrieb:** Mehrere Filialen, Daten lokal in SQLite oder in einem gemeinsamen Ordner mehrerer Rechner, Benutzerkonten mit Rollen (Lesen/Planen/Leitung), Änderungsprotokoll, tägliche Sicherung mit Wiederherstellen, Datenbank-Prüfung, Diagnose-Paket, Import aus .ods und .xlsx, Selbst-Update über GitHub
 
 ### Tastenkürzel
