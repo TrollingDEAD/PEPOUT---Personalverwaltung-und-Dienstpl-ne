@@ -8,7 +8,7 @@
     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
       <TextBlock Text="Standardwochen" FontSize="26" FontWeight="SemiBold" />
       <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,0" TextWrapping="Wrap"
-                 Text="Typische Woche je Person. Im Wochenplan füllt „Standardwoche“ leere Felder damit (A, B oder automatisch: ungerade KW = A). Eingabe wie im Plan: 1, 2, 9:30-18:00, frei, u, d …" />
+                 Text="Typische Woche je Person. Im Wochenplan füllt „Standardwoche“ leere Felder damit (A, B, eine eigene Vorlage wie „Sommer“ oder automatisch: ungerade KW = A). Eingabe wie im Plan: 1, 2, 9:30-18:00, frei, u, d …" />
     </StackPanel>
 
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
@@ -18,10 +18,19 @@
         <ui:Button Content="Leeren" Icon="{ui:SymbolIcon Delete24}" Command="{Binding ClearCommand}" />
       </StackPanel>
       <StackPanel Orientation="Horizontal">
-        <RadioButton Style="{StaticResource PillRadio}" GroupName="StdVariant" Content="Woche A" Command="{Binding SetVariantCommand}" CommandParameter="A"
-                     IsChecked="{Binding IsA, Mode=OneWay}" />
-        <RadioButton Style="{StaticResource PillRadio}" GroupName="StdVariant" Content="Woche B" Command="{Binding SetVariantCommand}" CommandParameter="B"
-                     IsChecked="{Binding IsB, Mode=OneWay}" />
+        <ItemsControl ItemsSource="{Binding Variants}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <RadioButton Style="{StaticResource PillRadio}" GroupName="StdVariant" Content="{Binding Name}" IsChecked="{Binding IsSelected, Mode=OneWay}"
+                           Command="{Binding DataContext.SetVariantCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Name}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ui:TextBox Text="{Binding NewVariantName, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Neue Vorlage, z. B. Sommer" Width="190" Margin="6,0,6,0" />
+        <ui:Button Icon="{ui:SymbolIcon Add24}" Command="{Binding AddVariantCommand}" ToolTip="Neue Wochenvorlage anlegen" Margin="0,0,4,0" />
+        <ui:Button Icon="{ui:SymbolIcon Delete24}" Command="{Binding DeleteVariantCommand}" ToolTip="Gewählte Vorlage löschen (A und B bleiben)"
+                   Visibility="{Binding CanDeleteVariant, Converter={StaticResource BoolToVisibility}}" Margin="0,0,10,0" />
         <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="14,0,0,0" />
       </StackPanel>
     </DockPanel>

@@ -11,7 +11,7 @@ using Pepout.Data;
 namespace Pepout.App.ViewModels;
 
 public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory, WeekRepository weeks, BranchContext branch)
-    : ObservableObject, IPage
+    : ObservableObject, IPage, IPeriodNavigation, IUndoable
 {
     private static readonly CultureInfo De = new("de-DE");
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -168,6 +168,9 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
     [RelayCommand] private Task PrevWeekAsync() { Monday = Monday.AddDays(-7); return LoadAsync(); }
     [RelayCommand] private Task NextWeekAsync() { Monday = Monday.AddDays(7); return LoadAsync(); }
     [RelayCommand] private Task TodayAsync() { Monday = WeekMath.MondayOf(DateOnly.FromDateTime(DateTime.Today)); return LoadAsync(); }
+    void IPeriodNavigation.Earlier() => _ = PrevWeekAsync();
+    void IPeriodNavigation.Later() => _ = NextWeekAsync();
+    void IPeriodNavigation.Today() => _ = TodayAsync();
 
     [RelayCommand]
     private void GoTo(CheckItem? item)
@@ -191,11 +194,137 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
         Message = $"{candidate.Employee.DisplayName} am {date:dd.MM.} eingeplant: {ShiftParser.Format(candidate.Proposed)}";
     }
 
+    /// <summary>Namen aller Wochenvorlagen (A, B und selbst angelegte).</summary>
+    public async Task<List<string>> StandardVariantsAsync()
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var ids = _employeeList.Select(e => e.Id).ToList();
+        var names = await db.StandardWeek.AsNoTracking().Where(s => ids.Contains(s.EmployeeId)).Select(s => s.Variant).Distinct().ToListAsync();
+        return ["A", "B", .. names.Where(n => n is not ("A" or "B")).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    // ------------------------------------------------------------------ Rückgängig / Wiederholen
+
+    private record PlanChange(int EmployeeId, DateOnly Date, ShiftEntry Before, ShiftEntry After);
+
+    private readonly Stack<List<PlanChange>> _undo = new();
+    private readonly Stack<List<PlanChange>> _redo = new();
+    public bool CanUndo => _undo.Count > 0;
+    public bool CanRedo => _redo.Count > 0;
+
+    private void PushUndo(List<PlanChange> changes)
+    {
+        changes = [.. changes.Where(c => c.Before != c.After)];
+        if (changes.Count == 0) return;
+        _undo.Push(changes);
+        if (_undo.Count > 100) { var keep = _undo.Reverse().Skip(_undo.Count - 100).ToArray(); _undo.Clear(); foreach (var k in keep) _undo.Push(k); }
+        _redo.Clear();
+        NotifyUndoState();
+    }
+
+    private void NotifyUndoState()
+    {
+        OnPropertyChanged(nameof(CanUndo));
+        OnPropertyChanged(nameof(CanRedo));
+    }
+
+    /// <summary>Schreibt die Einträge der Änderungsgruppe (vorher oder nachher) in die Datenbank.</summary>
+    private async Task ApplyChangesAsync(IEnumerable<PlanChange> changes, bool useBefore)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync();
+            foreach (var c in changes)
+            {
+                var entry = useBefore ? c.Before : c.After;
+                var existing = await db.Assignments.FirstOrDefaultAsync(a => a.EmployeeId == c.EmployeeId && a.Date == c.Date);
+                if (entry.Kind == AssignmentKind.Unplanned) { if (existing is not null) db.Assignments.Remove(existing); }
+                else
+                {
+                    if (existing is null) db.Assignments.Add(existing = new ShiftAssignment { EmployeeId = c.EmployeeId, Date = c.Date });
+                    existing.Apply(entry);
+                }
+            }
+            await db.SaveChangesAsync();
+        }
+        finally { _gate.Release(); }
+    }
+
+    [RelayCommand]
+    public async Task UndoAsync()
+    {
+        if (_undo.Count == 0) return;
+        var group = _undo.Pop();
+        await ApplyChangesAsync(group, useBefore: true);
+        _redo.Push(group);
+        NotifyUndoState();
+        await ShowAsync(group, $"Rückgängig: {group.Count} {(group.Count == 1 ? "Änderung" : "Änderungen")}");
+    }
+
+    [RelayCommand]
+    public async Task RedoAsync()
+    {
+        if (_redo.Count == 0) return;
+        var group = _redo.Pop();
+        await ApplyChangesAsync(group, useBefore: false);
+        _undo.Push(group);
+        NotifyUndoState();
+        await ShowAsync(group, $"Wiederholt: {group.Count} {(group.Count == 1 ? "Änderung" : "Änderungen")}");
+    }
+
+    private async Task ShowAsync(List<PlanChange> group, string message)
+    {
+        var week = WeekMath.MondayOf(group.OrderBy(c => c.Date).First().Date);
+        Monday = week;
+        await LoadAsync();
+        Message = message;
+    }
+
+    /// <summary>Kopiert den Eintrag einer Zelle in die folgenden Tage (bis einschließlich <paramref name="lastDay"/>, 0 = Montag).</summary>
+    public async Task FillRightAsync(DayCell cell, int lastDay)
+    {
+        var from = cell.Date.DayNumber - Monday.DayNumber;
+        var entry = cell.Entry;
+        var changes = new List<PlanChange>();
+        for (var d = from + 1; d <= lastDay && d <= 6; d++)
+        {
+            var date = Monday.AddDays(d);
+            var before = _assignments.FirstOrDefault(a => a.EmployeeId == cell.Row.Employee!.Id && a.Date == date)?.ToEntry() ?? ShiftEntry.Unplanned;
+            changes.Add(new PlanChange(cell.Row.Employee!.Id, date, before, entry));
+        }
+        changes = [.. changes.Where(c => c.Before != c.After)];
+        if (changes.Count == 0) { Message = "Nichts zu übertragen"; return; }
+        await ApplyChangesAsync(changes, useBefore: false);
+        PushUndo(changes);
+        await LoadAsync();
+        Message = $"{changes.Count} Tage ausgefüllt mit {ShiftParser.Format(entry)}";
+    }
+
+    /// <summary>Leert die Zeile einer Person von diesem Tag bis Sonntag oder nur das Wochenende.</summary>
+    public async Task ClearRangeAsync(PlanRow row, int firstDay, int lastDay)
+    {
+        var changes = new List<PlanChange>();
+        for (var d = firstDay; d <= lastDay; d++)
+        {
+            var date = Monday.AddDays(d);
+            var before = _assignments.FirstOrDefault(a => a.EmployeeId == row.Employee!.Id && a.Date == date)?.ToEntry() ?? ShiftEntry.Unplanned;
+            changes.Add(new PlanChange(row.Employee!.Id, date, before, ShiftEntry.Unplanned));
+        }
+        changes = [.. changes.Where(c => c.Before != c.After)];
+        if (changes.Count == 0) return;
+        await ApplyChangesAsync(changes, useBefore: false);
+        PushUndo(changes);
+        await LoadAsync();
+        Message = $"{changes.Count} Einträge geleert";
+    }
+
     /// <summary>Füllt leere Felder dieser Woche mit der Standardwoche (A, B oder automatisch nach Kalenderwoche).</summary>
     public async Task ApplyStandardWeekAsync(string? variant)
     {
         variant ??= WeekMath.IsoWeek(Monday) % 2 == 1 ? "A" : "B";
         int added = 0;
+        var undoGroup = new List<PlanChange>();
         await _gate.WaitAsync();
         try
         {
@@ -211,18 +340,17 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
                 a.Apply(s.ToEntry());
                 db.Assignments.Add(a);
                 added++;
+                undoGroup.Add(new PlanChange(s.EmployeeId, date, ShiftEntry.Unplanned, s.ToEntry()));
             }
             await db.SaveChangesAsync();
         }
         finally { _gate.Release(); }
+        PushUndo(undoGroup);
         Message = added == 0
             ? $"Standardwoche {variant}: nichts einzutragen (leer oder alles schon geplant)"
             : $"Standardwoche {variant}: {added} Einträge übernommen";
         await LoadAsync();
     }
-
-    private List<(int EmployeeId, DateOnly Date, ShiftEntry Entry)> _lastAuto = [];
-    public bool CanUndoAuto => _lastAuto.Count > 0;
 
     /// <summary>
     /// Füllt leere Felder automatisch: Standardwoche (A/B nach Kalenderwoche), danach Lücken in Besetzung, Kasse, Abschluss und eigenen Regeln.
@@ -257,8 +385,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
         }
         finally { _gate.Release(); }
 
-        _lastAuto = [.. result.Changes.Select(c => (c.EmployeeId, c.Date, c.Entry))];
-        OnPropertyChanged(nameof(CanUndoAuto));
+        PushUndo([.. result.Changes.Select(c => new PlanChange(c.EmployeeId, c.Date, ShiftEntry.Unplanned, c.Entry))]);
         Message = result.Changes.Count == 0
             ? "Automatik: nichts einzutragen" + (result.Open.Count > 0 ? $", {result.Open.Count} Lücken bleiben offen." : " – alles ist belegt.")
             : $"Automatisch gefüllt: {result.FromStandard} aus Standardwoche {variant}, {result.FromGaps} Lücken geschlossen"
@@ -271,35 +398,9 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
             var lines = new List<string>();
             if (result.Skipped.Count > 0) lines.Add("Nicht übernommen (Wünsche/Regeln):\n  " + string.Join("\n  ", result.Skipped.Take(12)) + (result.Skipped.Count > 12 ? "\n  …" : ""));
             if (result.Open.Count > 0) lines.Add("Weiter offen (niemand passend gefunden):\n  " + string.Join("\n  ", result.Open.Take(12)) + (result.Open.Count > 12 ? "\n  …" : ""));
-            System.Windows.MessageBox.Show(string.Join("\n\n", lines) + "\n\nMit „Automatik rückgängig“ nimmst du alle automatischen Einträge wieder heraus.",
+            System.Windows.MessageBox.Show(string.Join("\n\n", lines) + "\n\nMit Strg+Z nimmst du alle automatischen Einträge wieder heraus.",
                 "Automatisch füllen", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
         }
-    }
-
-    /// <summary>Nimmt die Einträge der letzten Automatik wieder heraus (nur solange sie unverändert sind).</summary>
-    [RelayCommand]
-    private async Task UndoAutoFillAsync()
-    {
-        if (_lastAuto.Count == 0) return;
-        var removed = 0;
-        await _gate.WaitAsync();
-        try
-        {
-            await using var db = await dbFactory.CreateDbContextAsync();
-            foreach (var (emp, date, entry) in _lastAuto)
-            {
-                var a = await db.Assignments.FirstOrDefaultAsync(x => x.EmployeeId == emp && x.Date == date);
-                if (a is null || a.Kind != entry.Kind || a.Start != entry.Start || a.End != entry.End) continue;
-                db.Assignments.Remove(a);
-                removed++;
-            }
-            await db.SaveChangesAsync();
-        }
-        finally { _gate.Release(); }
-        _lastAuto = [];
-        OnPropertyChanged(nameof(CanUndoAuto));
-        Message = $"Automatik rückgängig: {removed} Einträge entfernt";
-        await LoadAsync();
     }
 
     /// <summary>Übernimmt die Vorwoche in alle noch leeren Felder dieser Woche.</summary>
@@ -308,6 +409,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
     {
         await _gate.WaitAsync();
         int copied = 0;
+        var undoGroup = new List<PlanChange>();
         try
         {
             await using var db = await dbFactory.CreateDbContextAsync();
@@ -322,10 +424,12 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
                 n.Apply(p.ToEntry());
                 db.Assignments.Add(n);
                 copied++;
+                undoGroup.Add(new PlanChange(p.EmployeeId, date, ShiftEntry.Unplanned, p.ToEntry()));
             }
             await db.SaveChangesAsync();
         }
         finally { _gate.Release(); }
+        PushUndo(undoGroup);
         Message = $"{copied} Einträge aus der Vorwoche übernommen";
         await LoadAsync();
     }
@@ -353,6 +457,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
             var empId = cell.Row.Employee!.Id;
             await using var db = await dbFactory.CreateDbContextAsync();
             var existing = await db.Assignments.FirstOrDefaultAsync(a => a.EmployeeId == empId && a.Date == cell.Date);
+            PushUndo([new PlanChange(empId, cell.Date, existing?.ToEntry() ?? ShiftEntry.Unplanned, entry)]);
             if (entry.Kind == AssignmentKind.Unplanned)
             {
                 if (existing is not null) db.Assignments.Remove(existing);

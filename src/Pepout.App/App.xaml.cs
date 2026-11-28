@@ -27,7 +27,7 @@ public partial class App : Application
                 Path.Combine(DataPaths.Logs, "pepout-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14))
             .ConfigureServices(s =>
             {
-                s.AddDbContextFactory<PepoutDbContext>(o => o.UseSqlite($"Data Source={DataPaths.Database}"));
+                s.AddDbContextFactory<PepoutDbContext>(o => o.UseSqlite($"Data Source={DataPaths.Database}").AddInterceptors(new DataVersionInterceptor()));
                 s.AddSingleton(UiSettings.Load());
                 s.AddSingleton(StartOptions.Parse(e.Args));
                 s.AddSingleton<BranchContext>();

@@ -48,7 +48,7 @@ public record AvailableLine(string Name, string Note);
 /// Das Ausfall-Szenario ist reine Simulation und wird erst auf Wunsch gespeichert.
 /// </summary>
 public partial class DayViewModel(WeekRepository weeks, IDbContextFactory<PepoutDbContext> dbFactory, BranchContext branch)
-    : ObservableObject, IPage
+    : ObservableObject, IPage, IPeriodNavigation
 {
     private static readonly CultureInfo De = new("de-DE");
     private WeekData _data = new([], [], new Dictionary<int, string>(), [], WeekExtras.Empty);
@@ -114,6 +114,9 @@ public partial class DayViewModel(WeekRepository weeks, IDbContextFactory<Pepout
     [RelayCommand] private void PrevDay() => Day = Day.AddDays(-1);
     [RelayCommand] private void NextDay() => Day = Day.AddDays(1);
     [RelayCommand] private void Today() => Day = DateTime.Today;
+    void IPeriodNavigation.Earlier() => PrevDay();
+    void IPeriodNavigation.Later() => NextDay();
+    void IPeriodNavigation.Today() => Today();
 
     [RelayCommand]
     private void ResetScenario()

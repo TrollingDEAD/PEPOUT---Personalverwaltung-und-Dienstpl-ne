@@ -94,7 +94,7 @@ public partial class BookingItem : ObservableObject
 }
 
 /// <summary>Zeiterfassung: tatsächlich gearbeitete Zeiten (Ist) je Tag, mehrere Buchungen pro Tag möglich. Standard ist der Plan, erfasst werden nur Abweichungen.</summary>
-public partial class TimeTrackingViewModel(WeekRepository weeks, IDbContextFactory<PepoutDbContext> dbFactory, BranchContext branch) : ObservableObject, IPage
+public partial class TimeTrackingViewModel(WeekRepository weeks, IDbContextFactory<PepoutDbContext> dbFactory, BranchContext branch) : ObservableObject, IPage, IPeriodNavigation
 {
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
 
@@ -121,6 +121,9 @@ public partial class TimeTrackingViewModel(WeekRepository weeks, IDbContextFacto
     [RelayCommand] private void PrevWeek() => Monday = Monday.AddDays(-7);
     [RelayCommand] private void NextWeek() => Monday = Monday.AddDays(7);
     [RelayCommand] private void ThisWeek() => Monday = WeekMath.MondayOf(DateOnly.FromDateTime(DateTime.Today));
+    void IPeriodNavigation.Earlier() => PrevWeek();
+    void IPeriodNavigation.Later() => NextWeek();
+    void IPeriodNavigation.Today() => ThisWeek();
 
     [RelayCommand]
     public async Task LoadAsync()

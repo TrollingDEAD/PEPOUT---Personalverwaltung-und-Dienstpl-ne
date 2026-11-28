@@ -50,15 +50,27 @@ public partial class PlanView : UserControl
             { Owner = Window.GetWindow(this) }.ShowDialog();
     }
 
-    private void Standard_Click(object sender, RoutedEventArgs e)
+    private async void Standard_Click(object sender, RoutedEventArgs e)
     {
         if (DataContext is not PlanViewModel vm) return;
         var menu = new ContextMenu { PlacementTarget = StandardButton };
-        foreach (var (label, variant) in new (string, string?)[] { ("Standardwoche A", "A"), ("Standardwoche B", "B"), ("Automatisch nach Kalenderwoche", null) })
+        var entries = new List<(string, string?)> { ("Standardwoche A", "A"), ("Standardwoche B", "B"), ("Automatisch nach Kalenderwoche", null) };
+        var custom = (await vm.StandardVariantsAsync()).Where(v => v is not ("A" or "B")).ToList();
+        foreach (var (label, variant) in entries)
         {
             var item = new MenuItem { Header = label };
             item.Click += async (_, _) => await vm.ApplyStandardWeekAsync(variant);
             menu.Items.Add(item);
+        }
+        if (custom.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+            foreach (var name in custom)
+            {
+                var item = new MenuItem { Header = $"Vorlage „{name}“" };
+                item.Click += async (_, _) => await vm.ApplyStandardWeekAsync(name);
+                menu.Items.Add(item);
+            }
         }
         menu.IsOpen = true;
     }

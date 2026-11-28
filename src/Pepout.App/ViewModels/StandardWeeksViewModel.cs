@@ -11,6 +11,8 @@ using Pepout.Data;
 
 namespace Pepout.App.ViewModels;
 
+public record VariantItem(string Name, bool IsSelected);
+
 public partial class StdCell(StandardWeeksViewModel vm, StdRow row, int day) : ObservableObject
 {
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
@@ -69,9 +71,12 @@ public partial class StandardWeeksViewModel(IDbContextFactory<PepoutDbContext> d
     public BranchConfig Config => branch.Config;
     public ObservableCollection<StdRow> Rows { get; } = [];
     public CoverageCell[] Coverage { get; } = Enumerable.Range(0, 7).Select(_ => new CoverageCell()).ToArray();
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsA), nameof(IsB))] private string _variant = "A";
-    public bool IsA => Variant == "A";
-    public bool IsB => Variant == "B";
+    [ObservableProperty] private string _variant = "A";
+    [ObservableProperty] private string _newVariantName = "";
+    private readonly HashSet<string> _extraVariants = [];
+
+    public ObservableCollection<VariantItem> Variants { get; } = [];
+    public bool CanDeleteVariant => Variant is not ("A" or "B");
     [ObservableProperty] private string _message = "";
 
     public string[] DayHeads { get; } = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
@@ -82,7 +87,11 @@ public partial class StandardWeeksViewModel(IDbContextFactory<PepoutDbContext> d
     public string Summary => Rows.Count == 0 ? "" :
         $"{Rows.Count} Personen · {Rows.Sum(r => r.HoursValue).ToString("0", De)} Std geplant · {Rows.Sum(r => r.Cells.Count(c => c.Entry.Kind != AssignmentKind.Unplanned))} Felder belegt";
 
-    partial void OnVariantChanged(string value) => _ = LoadAsync();
+    partial void OnVariantChanged(string value)
+    {
+        OnPropertyChanged(nameof(CanDeleteVariant));
+        _ = LoadAsync();
+    }
 
     public Task OnShownAsync() => LoadAsync();
 
@@ -110,6 +119,7 @@ public partial class StandardWeeksViewModel(IDbContextFactory<PepoutDbContext> d
             }).ToArray();
             Rows.Add(row);
         }
+        await RefreshVariantsAsync();
         Recompute();
         Rebuilt?.Invoke();
     }
@@ -182,6 +192,46 @@ public partial class StandardWeeksViewModel(IDbContextFactory<PepoutDbContext> d
 
     [RelayCommand]
     private void SetVariant(string v) => Variant = v;
+
+    [RelayCommand]
+    private void AddVariant()
+    {
+        var name = NewVariantName.Trim();
+        if (name.Length == 0) { Message = "Bitte einen Namen für die Vorlage eingeben, z. B. „Sommer“."; return; }
+        if (name.Length > 30) { Message = "Der Name darf höchstens 30 Zeichen haben."; return; }
+        if (Variants.Any(v => v.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase))) { Message = "Diese Vorlage gibt es schon."; return; }
+        _extraVariants.Add(name);
+        NewVariantName = "";
+        Message = $"Vorlage „{name}“ angelegt – trage die Woche ein oder übernimm sie aus dem Wochenplan.";
+        Variant = name;
+    }
+
+    [RelayCommand]
+    private async Task DeleteVariantAsync()
+    {
+        if (!CanDeleteVariant) return;
+        var name = Variant;
+        var ask = MessageBox.Show($"Vorlage „{name}“ löschen?", "Löschen", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (ask != MessageBoxResult.Yes) return;
+        await using (var db = await dbFactory.CreateDbContextAsync())
+        {
+            db.StandardWeek.RemoveRange(await db.StandardWeek.Where(s => s.Variant == name).ToListAsync());
+            await db.SaveChangesAsync();
+        }
+        _extraVariants.Remove(name);
+        Variant = "A";
+    }
+
+    private async Task RefreshVariantsAsync()
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var stored = await db.StandardWeek.AsNoTracking().Select(s => s.Variant).Distinct().ToListAsync();
+        var all = new List<string> { "A", "B" };
+        all.AddRange(stored.Concat(_extraVariants).Where(n => n is not ("A" or "B")).Distinct().OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase));
+        if (!all.Contains(Variant)) all.Add(Variant);
+        Variants.Clear();
+        foreach (var n in all) Variants.Add(new VariantItem(n, n == Variant));
+    }
 
     /// <summary>Übernimmt die im Wochenplan gezeigte Woche als Standardwoche der gewählten Variante.</summary>
     [RelayCommand]

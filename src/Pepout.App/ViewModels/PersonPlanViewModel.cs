@@ -32,7 +32,7 @@ public class PersonWeek(DateOnly monday, PersonDay[] days, string sumText, strin
 }
 
 /// <summary>Einzelplan: der Dienstplan einer Person über mehrere Wochen, zum Besprechen und Abstimmen.</summary>
-public partial class PersonPlanViewModel(WeekRepository weeks, BranchContext branch, PlanViewModel plan, Services.PrintService printer) : ObservableObject, IPage
+public partial class PersonPlanViewModel(WeekRepository weeks, BranchContext branch, PlanViewModel plan, Services.PrintService printer) : ObservableObject, IPage, IPeriodNavigation
 {
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
 
@@ -55,6 +55,9 @@ public partial class PersonPlanViewModel(WeekRepository weeks, BranchContext bra
     [RelayCommand] private void Earlier() => From = From.AddDays(-7 * Math.Max(1, WeekCount - 1));
     [RelayCommand] private void Later() => From = From.AddDays(7 * Math.Max(1, WeekCount - 1));
     [RelayCommand] private void Today() => From = WeekMath.MondayOf(DateOnly.FromDateTime(DateTime.Today));
+    void IPeriodNavigation.Earlier() => Earlier();
+    void IPeriodNavigation.Later() => Later();
+    void IPeriodNavigation.Today() => Today();
     [RelayCommand] private void SetCount(string n) => WeekCount = int.Parse(n);
 
     [RelayCommand]

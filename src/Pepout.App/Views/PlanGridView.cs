@@ -314,6 +314,7 @@ public class PlanGridView : UserControl
     private UIElement DayElement(DayCell cell, int day, int today)
     {
         var outer = Cell(Palette.KeyCell);
+        outer.ContextMenu = BuildCellMenu(cell, day);
         if (day == today) outer.Background = Palette.AccentTint(0.09);
         else if (day >= 5) outer.Background = Palette.WeekendTint;
 
@@ -339,6 +340,26 @@ public class PlanGridView : UserControl
         inner.Child = grid;
         outer.Child = inner;
         return outer;
+    }
+
+    /// <summary>Rechtsklick auf ein Feld: Eintrag in die Woche übertragen oder Bereiche leeren.</summary>
+    private ContextMenu BuildCellMenu(DayCell cell, int day)
+    {
+        var menu = new ContextMenu();
+        MenuItem Item(string header, Func<Task> action, bool enabled = true)
+        {
+            var item = new MenuItem { Header = header, IsEnabled = enabled };
+            item.Click += async (_, _) => { if (_vm is not null) await action(); };
+            return item;
+        }
+        var filled = cell.Entry.Kind != Pepout.Core.Models.AssignmentKind.Unplanned;
+        if (day < 4) menu.Items.Add(Item("Bis Freitag ausfüllen", () => _vm!.FillRightAsync(cell, 4), filled));
+        if (day < 6) menu.Items.Add(Item("Bis Sonntag ausfüllen", () => _vm!.FillRightAsync(cell, 6), filled));
+        menu.Items.Add(new Separator());
+        if (day < 6) menu.Items.Add(Item("Rest der Woche leeren", () => _vm!.ClearRangeAsync(cell.Row, day + 1, 6)));
+        menu.Items.Add(Item("Wochenende leeren", () => _vm!.ClearRangeAsync(cell.Row, 5, 6)));
+        menu.Items.Add(Item("Ganze Woche leeren", () => _vm!.ClearRangeAsync(cell.Row, 0, 6)));
+        return menu;
     }
 
     private static UIElement SumCell(PlanRow row, bool compact, Brush? tint)

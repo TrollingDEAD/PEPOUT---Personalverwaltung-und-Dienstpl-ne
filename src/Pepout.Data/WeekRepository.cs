@@ -15,6 +15,26 @@ public record WeekData(
 /// <summary>Lädt alles, was für die Anzeige und Prüfung einer Woche einer Filiale nötig ist.</summary>
 public class WeekRepository(IDbContextFactory<PepoutDbContext> dbFactory)
 {
+    // Auswertungen laden oft dasselbe Jahr; solange nichts gespeichert wurde, genügt der Zwischenspeicher.
+    private readonly Dictionary<string, (long Version, object Value)> _cache = [];
+    private readonly object _gate = new();
+
+    private async Task<T> CachedAsync<T>(string key, Func<Task<T>> load) where T : class
+    {
+        var version = DataVersion.Current;
+        lock (_gate)
+        {
+            if (_cache.TryGetValue(key, out var hit) && hit.Version == version) return (T)hit.Value;
+        }
+        var value = await load();
+        lock (_gate)
+        {
+            if (_cache.Count > 40) _cache.Clear();
+            _cache[key] = (version, value);
+        }
+        return value;
+    }
+
     public async Task<WeekData> LoadAsync(int branchId, DateOnly monday)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
@@ -48,22 +68,24 @@ public class WeekRepository(IDbContextFactory<PepoutDbContext> dbFactory)
     }
 
     /// <summary>Alle Einträge eines Zeitraums für die Personen einer Filiale (für Auswertungen).</summary>
-    public async Task<IReadOnlyList<ShiftAssignment>> LoadRangeAsync(int branchId, DateOnly from, DateOnly to)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync();
-        return await db.Assignments.AsNoTracking()
-            .Where(a => a.Employee!.BranchId == branchId && a.Date >= from && a.Date <= to).ToListAsync();
-    }
+    public Task<IReadOnlyList<ShiftAssignment>> LoadRangeAsync(int branchId, DateOnly from, DateOnly to) =>
+        CachedAsync($"range|{branchId}|{from:yyyyMMdd}|{to:yyyyMMdd}", async () =>
+        {
+            await using var db = await dbFactory.CreateDbContextAsync();
+            return (IReadOnlyList<ShiftAssignment>)await db.Assignments.AsNoTracking()
+                .Where(a => a.Employee!.BranchId == branchId && a.Date >= from && a.Date <= to).ToListAsync();
+        });
 
     /// <summary>Plan eines Zeitraums, überlagert mit den gebuchten Ist-Zeiten (für Stundenkonten).</summary>
-    public async Task<IReadOnlyList<ShiftAssignment>> LoadRangeActualAsync(int branchId, DateOnly from, DateOnly to)
-    {
-        var plan = await LoadRangeAsync(branchId, from, to);
-        await using var db = await dbFactory.CreateDbContextAsync();
-        var bookings = await db.TimeBookings.AsNoTracking()
-            .Where(b => db.Employees.Any(e => e.Id == b.EmployeeId && e.BranchId == branchId) && b.Date >= from && b.Date <= to).ToListAsync();
-        return bookings.Count == 0 ? plan : ActualHours.Overlay(plan, bookings);
-    }
+    public Task<IReadOnlyList<ShiftAssignment>> LoadRangeActualAsync(int branchId, DateOnly from, DateOnly to) =>
+        CachedAsync($"actual|{branchId}|{from:yyyyMMdd}|{to:yyyyMMdd}", async () =>
+        {
+            var plan = await LoadRangeAsync(branchId, from, to);
+            await using var db = await dbFactory.CreateDbContextAsync();
+            var bookings = await db.TimeBookings.AsNoTracking()
+                .Where(b => db.Employees.Any(e => e.Id == b.EmployeeId && e.BranchId == branchId) && b.Date >= from && b.Date <= to).ToListAsync();
+            return bookings.Count == 0 ? plan : ActualHours.Overlay(plan, bookings);
+        });
 
     public async Task<IReadOnlyList<TimeBooking>> LoadBookingsAsync(int branchId, DateOnly from, DateOnly to)
     {

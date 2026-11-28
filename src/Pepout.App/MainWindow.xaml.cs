@@ -1,5 +1,6 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Pepout.App.Services;
@@ -17,6 +18,42 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         InitializeComponent();
         DataContext = vm;
         Loaded += async (_, _) => await vm.StartCommand.ExecuteAsync(null);
+        PreviewKeyDown += OnShortcut;
+    }
+
+    private static readonly string[] NavKeys = ["dashboard", "plan", "day", "person", "time", "vacation", "evaluation", "employees", "rules"];
+
+    /// <summary>
+    /// Strg+1…9 wechselt die Seite, Alt+Pfeil links/rechts blättert durch den Zeitraum, Strg+Pos1 springt auf heute,
+    /// Strg+Z / Strg+Y machen Änderungen rückgängig (Textfelder behalten ihr eigenes Rückgängig).
+    /// </summary>
+    private void OnShortcut(object sender, KeyEventArgs e)
+    {
+        if (DataContext is not ShellViewModel shell) return;
+        var mods = Keyboard.Modifiers;
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        if (mods == ModifierKeys.Control && key is >= Key.D1 and <= Key.D9)
+        {
+            shell.Navigate(NavKeys[key - Key.D1]);
+            e.Handled = true;
+            return;
+        }
+
+        if (shell.Current is IPeriodNavigation nav)
+        {
+            if (mods == ModifierKeys.Alt && key == Key.Left) { nav.Earlier(); e.Handled = true; return; }
+            if (mods == ModifierKeys.Alt && key == Key.Right) { nav.Later(); e.Handled = true; return; }
+            if (mods == ModifierKeys.Control && key == Key.Home) { nav.Today(); e.Handled = true; return; }
+        }
+
+        if (shell.Current is IUndoable undo && mods == ModifierKeys.Control && key is Key.Z or Key.Y)
+        {
+            var focused = Keyboard.FocusedElement as TextBox;
+            if (focused is not null && (key == Key.Z ? focused.CanUndo : focused.CanRedo)) return;   // Text im Feld zuerst
+            _ = key == Key.Z ? undo.UndoAsync() : undo.RedoAsync();
+            e.Handled = true;
+        }
     }
 
     private void Theme_Click(object sender, RoutedEventArgs e)

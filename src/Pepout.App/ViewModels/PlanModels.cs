@@ -114,6 +114,8 @@ public partial class DayCell(PlanViewModel plan, PlanRow row, DateOnly date) : O
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Border)), NotifyPropertyChangedFor(nameof(Tip))] private string? _violation;
     public Brush Border => Violation is null ? Brushes.Transparent : Palette.Violation;
 
+    public ShiftEntry Entry => _entry;
+
     public void SetEntry(ShiftEntry e)
     {
         _entry = e;

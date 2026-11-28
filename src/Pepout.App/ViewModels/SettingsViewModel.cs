@@ -51,7 +51,7 @@ public class BranchItem(Branch branch, int persons, bool current)
     public string Sub => $"{persons} {(persons == 1 ? "Person" : "Personen")}";
 }
 
-public record BackupItem(string Name, string Info);
+public record BackupItem(string Name, string Info, string Path);
 
 public record AccentSwatch(string Hex, Brush Brush, bool IsSelected);
 
@@ -317,7 +317,7 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
         Backups.Clear();
         if (!Directory.Exists(DataPaths.Backups)) return;
         foreach (var f in new DirectoryInfo(DataPaths.Backups).GetFiles("*.db").OrderByDescending(f => f.LastWriteTime).Take(12))
-            Backups.Add(new BackupItem(f.Name, $"{f.LastWriteTime:dd.MM.yyyy HH:mm} · {f.Length / 1024.0:0} KB"));
+            Backups.Add(new BackupItem(f.Name, $"{f.LastWriteTime:dd.MM.yyyy HH:mm} · {f.Length / 1024.0:0} KB", f.FullName));
     }
 
     [RelayCommand]
@@ -337,6 +337,38 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
             Message = $"Sicherung erstellt: {Path.GetFileName(target)}";
         }
         catch (Exception ex) { Message = "Sicherung fehlgeschlagen: " + ex.Message; }
+    }
+
+    /// <summary>Spielt eine Sicherung zurück. Der aktuelle Stand wird vorher gesichert, danach startet PEPOUT neu.</summary>
+    [RelayCommand]
+    private void RestoreBackup(BackupItem? item)
+    {
+        if (item is null || !File.Exists(item.Path)) return;
+        var ask = MessageBox.Show(
+            $"Sicherung „{item.Name}“ ({item.Info}) wiederherstellen?\n\nAlle Änderungen seit dieser Sicherung gehen verloren. Der aktuelle Stand wird vorher als „vor-wiederherstellung“ gesichert. PEPOUT startet danach neu.",
+            "Sicherung wiederherstellen", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (ask != MessageBoxResult.Yes) return;
+        try
+        {
+            Directory.CreateDirectory(DataPaths.Backups);
+            var safety = Path.Combine(DataPaths.Backups, $"vor-wiederherstellung-{DateTime.Now:yyyyMMdd-HHmmss}.db");
+            using (var src = new SqliteConnection($"Data Source={DataPaths.Database};Pooling=False"))
+            using (var dst = new SqliteConnection($"Data Source={safety};Pooling=False"))
+            {
+                src.Open(); dst.Open();
+                src.BackupDatabase(dst);
+            }
+
+            SqliteConnection.ClearAllPools();
+            foreach (var ext in new[] { "-wal", "-shm" })
+                if (File.Exists(DataPaths.Database + ext)) File.Delete(DataPaths.Database + ext);
+            File.Copy(item.Path, DataPaths.Database, overwrite: true);
+            DataVersion.Bump();
+
+            if (Environment.ProcessPath is { } exe) Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex) { Message = "Wiederherstellen fehlgeschlagen: " + ex.Message; }
     }
 
     [RelayCommand] private void OpenDataFolder() => Open(DataPaths.AppData);

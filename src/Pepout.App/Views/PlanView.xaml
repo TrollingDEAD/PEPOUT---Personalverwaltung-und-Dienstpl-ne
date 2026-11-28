@@ -46,8 +46,10 @@
                    ToolTip="Füllt leere Felder mit Standardwoche A, B oder automatisch (ungerade KW = A)." />
         <ui:Button Content="Automatisch füllen" Icon="{ui:SymbolIcon Sparkle24}" Appearance="Primary" Command="{Binding AutoFillCommand}" Margin="0,0,8,0"
                    ToolTip="Füllt leere Felder: erst aus der Standardwoche, dann Lücken (Besetzung, Kasse, Abschluss, eigene Regeln). Beachtet Wünsche, Personenregeln und Arbeitszeitrecht. Vorhandenes bleibt unverändert." />
-        <ui:Button Icon="{ui:SymbolIcon ArrowUndo24}" Command="{Binding UndoAutoFillCommand}" Margin="0,0,8,0" ToolTip="Letzte Automatik rückgängig machen"
-                   Visibility="{Binding CanUndoAuto, Converter={StaticResource BoolToVisibility}}" />
+        <ui:Button Icon="{ui:SymbolIcon ArrowUndo24}" Command="{Binding UndoCommand}" Margin="0,0,4,0" ToolTip="Rückgängig (Strg+Z)"
+                   IsEnabled="{Binding CanUndo}" />
+        <ui:Button Icon="{ui:SymbolIcon ArrowRedo24}" Command="{Binding RedoCommand}" Margin="0,0,8,0" ToolTip="Wiederholen (Strg+Y)"
+                   IsEnabled="{Binding CanRedo}" />
         <ui:Button Icon="{ui:SymbolIcon Info24}" Appearance="Transparent" Padding="8,5"
                    ToolTip="Eingabe in einer Zelle:&#10;1 = Früh · 2 = Spät · 3 = Büro&#10;Zeit wie 9:30-18:00 (optional ,Pause – sonst gesetzliche Pause)&#10;u = Urlaub · k = Krank · frei · s = Schule · sem = Seminar · d = Durch&#10;Enter = nächste Zeile · Zelle leeren = nicht geplant" />
       </StackPanel>

@@ -20,6 +20,23 @@ public interface IPage
     Task OnShownAsync();
 }
 
+/// <summary>Seite mit Zeitraum, durch den sich per Tastatur blättern lässt (Alt+Pfeil links/rechts, Strg+Pos1).</summary>
+public interface IPeriodNavigation
+{
+    void Earlier();
+    void Later();
+    void Today();
+}
+
+/// <summary>Seite mit Rückgängig/Wiederholen (Strg+Z / Strg+Y).</summary>
+public interface IUndoable
+{
+    bool CanUndo { get; }
+    bool CanRedo { get; }
+    Task UndoAsync();
+    Task RedoAsync();
+}
+
 /// <summary>Eine Person in der Liste.</summary>
 public class PersonItem(Employee employee, string section, int sectionIndex)
 {
