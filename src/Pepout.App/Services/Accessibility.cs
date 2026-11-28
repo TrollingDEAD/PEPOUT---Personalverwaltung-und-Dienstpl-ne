@@ -1,34 +1,18 @@
 using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 
 namespace Pepout.App.Services;
 
-/// <summary>
-/// Barrierefreiheit: Schaltflächen, die nur ein Symbol zeigen, bekommen ihren Tooltip als Namen,
-/// damit Screenreader und Sprachsteuerung sie ansprechen können.
-/// </summary>
+/// <summary>Barrierefreiheit: Knöpfe nur mit Symbol bekommen ihren Hinweistext als Namen für Screenreader.</summary>
 public static class Accessibility
 {
-    private static bool _installed;
+    public static void Register() =>
+        EventManager.RegisterClassHandler(typeof(ButtonBase), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) => NameFromToolTip(s as ButtonBase)));
 
-    public static void Install()
+    public static void NameFromToolTip(ButtonBase? button)
     {
-        if (_installed) return;
-        _installed = true;
-        EventManager.RegisterClassHandler(typeof(Wpf.Ui.Controls.Button), FrameworkElement.LoadedEvent, new RoutedEventHandler(NameFromToolTip));
-        EventManager.RegisterClassHandler(typeof(ToggleButton), FrameworkElement.LoadedEvent, new RoutedEventHandler(NameFromToolTip));
-    }
-
-    private static void NameFromToolTip(object sender, RoutedEventArgs e)
-    {
-        if (sender is not ContentControl button) return;
-        if (!string.IsNullOrWhiteSpace(AutomationProperties.GetName(button))) return;
-        if (button.Content is string { Length: > 0 }) return;                    // Text im Knopf ist schon der Name
-        if (button is Wpf.Ui.Controls.Button ui && ui.Content is null && ui.ToolTip is string tip && tip.Length > 0)
-            AutomationProperties.SetName(button, tip);
-        else if (button.Content is not string && button.ToolTip is string tip2 && tip2.Length > 0)
-            AutomationProperties.SetName(button, tip2);
+        if (button is null || !string.IsNullOrEmpty(AutomationProperties.GetName(button)) || button.Content is string { Length: > 0 }) return;
+        if (button.ToolTip is string tip && !string.IsNullOrWhiteSpace(tip)) AutomationProperties.SetName(button, tip);
     }
 }

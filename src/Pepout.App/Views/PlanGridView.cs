@@ -26,6 +26,9 @@ public class PlanGridView : UserControl
     private PlanViewModel? _vm;
     private Border? _headerHost;
     private readonly Dictionary<(int Employee, int Day), TextBox> _boxes = [];
+    private readonly Dictionary<(int Employee, int Day), Border> _marks = [];
+    private (int Row, int Day)? _anchor, _head;   // Mehrfachauswahl: Zeilenindex (sichtbare Personen) und Wochentag
+    private int _selCount;
 
     public PlanGridView()
     {
@@ -109,6 +112,9 @@ public class PlanGridView : UserControl
     private UIElement BuildEditor(PlanViewModel vm)
     {
         _boxes.Clear();
+        _marks.Clear();
+        _anchor = _head = null;
+        _selCount = 0;
         var root = new Grid { SnapsToDevicePixels = true };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -338,6 +344,22 @@ public class PlanGridView : UserControl
 
         grid.Children.Add(box);
         grid.Children.Add(hours);
+        var sel = new Border
+        {
+            Background = Palette.AccentTint(0.30), BorderBrush = Palette.AccentTint(0.9), BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(6),
+            IsHitTestVisible = false, Visibility = Visibility.Collapsed,
+        };
+        Grid.SetColumnSpan(sel, 2);
+        grid.Children.Add(sel);
+        _marks[(cell.Row.Employee!.Id, cell.Date.DayNumber)] = sel;
+        box.GotKeyboardFocus += (_, _) => { if (_selCount <= 1) SetSelection(RowOf(cell), day, RowOf(cell), day); };
+        box.PreviewKeyDown += (_, e) => OnCellKey(cell, day, box, e);
+        box.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if ((Keyboard.Modifiers & ModifierKeys.Shift) == 0 || _anchor is not { } a) return;
+            SetSelection(a.Row, a.Day, RowOf(cell), day);
+            e.Handled = true;
+        };
         var changedMark = new System.Windows.Shapes.Ellipse
         {
             Width = 7, Height = 7, Fill = Palette.Warn, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
@@ -349,6 +371,87 @@ public class PlanGridView : UserControl
         inner.Child = grid;
         outer.Child = inner;
         return outer;
+    }
+
+    // ------------------------------------------------------------------ Mehrfachauswahl (Umschalt+Pfeil / Umschalt+Klick)
+
+    private List<DayCell?[]> SelRows() => [.. _vm!.Rows.Where(r => !r.IsHeader && r.Employee is not null && _boxes.ContainsKey((r.Employee.Id, _vm.Monday.DayNumber))).Select(r => r.Cells)];
+
+    private int RowOf(DayCell cell) => Math.Max(0, SelRows().FindIndex(c => c[0]?.Row == cell.Row));
+
+    private void SetSelection(int r1, int d1, int r2, int d2)
+    {
+        if (_vm is null) return;
+        _anchor = (r1, d1);
+        _head = (r2, d2);
+        var rows = SelRows();
+        var monday = _vm.Monday.DayNumber;
+        _selCount = 0;
+        foreach (var (key, mark) in _marks) mark.Visibility = Visibility.Collapsed;
+        for (var r = Math.Min(r1, r2); r <= Math.Max(r1, r2) && r < rows.Count; r++)
+            for (var d = Math.Min(d1, d2); d <= Math.Max(d1, d2) && d < 7; d++)
+                if (rows[r][d] is { } cell && _marks.TryGetValue((cell.Row.Employee!.Id, monday + d), out var mark))
+                {
+                    _selCount++;
+                    mark.Visibility = _selCount > 1 || r1 != r2 || d1 != d2 ? Visibility.Visible : Visibility.Collapsed;
+                }
+        if (_selCount == 1) foreach (var (_, mark) in _marks) mark.Visibility = Visibility.Collapsed;
+    }
+
+    private IEnumerable<DayCell> Selected()
+    {
+        if (_anchor is not { } a || _head is not { } h || _vm is null) yield break;
+        var rows = SelRows();
+        for (var r = Math.Min(a.Row, h.Row); r <= Math.Max(a.Row, h.Row) && r < rows.Count; r++)
+            for (var d = Math.Min(a.Day, h.Day); d <= Math.Max(a.Day, h.Day) && d < 7; d++)
+                if (rows[r][d] is { } cell) yield return cell;
+    }
+
+    private void OnCellKey(DayCell cell, int day, TextBox box, KeyEventArgs e)
+    {
+        if (_vm is null) return;
+        var shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        var ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+        var multi = _selCount > 1;
+
+        if (shift && e.Key is Key.Left or Key.Right or Key.Up or Key.Down && shift)
+        {
+            var rows = SelRows();
+            var a = _anchor ?? (RowOf(cell), day);
+            var h = _head ?? a;
+            h = e.Key switch
+            {
+                Key.Left => (h.Row, Math.Max(0, h.Day - 1)),
+                Key.Right => (h.Row, Math.Min(6, h.Day + 1)),
+                Key.Up => (Math.Max(0, h.Row - 1), h.Day),
+                _ => (Math.Min(rows.Count - 1, h.Row + 1), h.Day),
+            };
+            SetSelection(a.Row, a.Day, h.Row, h.Day);
+            e.Handled = true;
+        }
+        else if (multi && e.Key is Key.Delete or Key.Back)
+        {
+            foreach (var c in Selected().ToList()) c.Text = "";
+            e.Handled = true;
+        }
+        else if (multi && ctrl && e.Key == Key.C)
+        {
+            Clipboard.SetText(cell.Text);
+            e.Handled = true;
+        }
+        else if (multi && ctrl && e.Key == Key.V && Clipboard.ContainsText())
+        {
+            var text = Clipboard.GetText().Trim();
+            foreach (var c in Selected().ToList()) c.Text = text;
+            e.Handled = true;
+        }
+        else if (multi && e.Key == Key.Escape)
+        {
+            SetSelection(RowOf(cell), day, RowOf(cell), day);
+            e.Handled = true;
+        }
+        else if (multi && e.Key is not (Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.System))
+            SetSelection(RowOf(cell), day, RowOf(cell), day);
     }
 
     /// <summary>Rechtsklick auf ein Feld: Eintrag in die Woche übertragen oder Bereiche leeren.</summary>
@@ -552,6 +655,7 @@ public class PlanGridView : UserControl
         tb.PreviewKeyDown += (_, e) =>
         {
             // Pfeiltasten wie in einer Tabelle: hoch/runter immer, links/rechts am Rand des Textes
+            if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0 && e.Key is Key.Left or Key.Right or Key.Up or Key.Down) return;
             var dir = e.Key switch
             {
                 Key.Enter or Key.Down => FocusNavigationDirection.Down,

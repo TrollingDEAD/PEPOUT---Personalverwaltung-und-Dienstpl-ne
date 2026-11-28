@@ -125,4 +125,19 @@ public class ImportAndPrintTests(AppFixture app)
         Assert.StartsWith("%PDF", System.Text.Encoding.Latin1.GetString(bytes, 0, 4));
         Assert.Contains("(Wochenbericht KW 10) Tj", PdfTestHelper.PageContent(bytes));
     }
+
+    [Fact]
+    public async Task Icon_only_buttons_get_their_tooltip_as_accessible_name()
+    {
+        var (iconOnly, labelled) = await app.RunAsync(() =>
+        {
+            var a = new System.Windows.Controls.Button { ToolTip = "Vorherige Woche" };
+            var b = new System.Windows.Controls.Button { Content = "Speichern", ToolTip = "Alles sichern" };
+            Accessibility.NameFromToolTip(a);
+            Accessibility.NameFromToolTip(b);
+            return Task.FromResult((System.Windows.Automation.AutomationProperties.GetName(a), System.Windows.Automation.AutomationProperties.GetName(b)));
+        });
+        Assert.Equal("Vorherige Woche", iconOnly);
+        Assert.Equal("", labelled);   // Knöpfe mit Text behalten ihren sichtbaren Namen
+    }
 }
