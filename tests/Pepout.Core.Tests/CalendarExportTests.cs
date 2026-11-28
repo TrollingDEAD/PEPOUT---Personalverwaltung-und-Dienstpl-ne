@@ -43,9 +43,9 @@ public class CalendarExportTests
     [Fact]
     public void Text_is_escaped()
     {
-        var emp = new Employee { Id = 7, Salutation = "Frau", LastName = "Müller, Schmidt;" };
+        var emp = new Employee { Id = 7, Salutation = "Frau", LastName = "Probe, Muster;" };
         var ics = CalendarExport.Build(emp, [], "F");
 
-        Assert.Contains("X-WR-CALNAME:Dienstplan Frau Müller\\, Schmidt\\;", ics);
+        Assert.Contains("X-WR-CALNAME:Dienstplan Frau Probe\\, Muster\\;", ics);
     }
 }
