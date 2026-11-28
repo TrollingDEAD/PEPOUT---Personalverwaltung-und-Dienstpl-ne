@@ -54,7 +54,7 @@ public class AuditEntry
 
 public enum UserRole { Viewer = 0, Planner = 1, Manager = 2 }
 
-/// <summary>Lokales Benutzerkonto. Solange es keines gibt, startet die App ohne Anmeldung.</summary>
+/// <summary>Lokales Konto für die Anmeldung. Solange es keines gibt, startet die App ohne Anmeldung.</summary>
 public class AppUser
 {
     public int Id { get; set; }

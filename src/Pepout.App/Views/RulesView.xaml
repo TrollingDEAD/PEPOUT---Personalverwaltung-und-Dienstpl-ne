@@ -71,6 +71,9 @@
         <RadioButton Style="{StaticResource PillRadio}" GroupName="RulesTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=2}">
           <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="PersonLock24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Personen" /></StackPanel>
         </RadioButton>
+        <RadioButton Style="{StaticResource PillRadio}" GroupName="RulesTab" IsChecked="{Binding Tab, Converter={StaticResource IntEquals}, ConverterParameter=3}">
+          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="Money24" FontSize="16" Margin="0,0,8,0" /><TextBlock Text="Zuschläge &amp; Kosten" /></StackPanel>
+        </RadioButton>
       </StackPanel>
     </DockPanel>
 
@@ -186,8 +189,10 @@
             <StackPanel Orientation="Horizontal">
               <ui:Button Content="Fähigkeit mindestens …" Icon="{ui:SymbolIcon Certificate24}" Command="{Binding AddRuleCommand}" CommandParameter="skill" Margin="0,0,8,0"
                          ToolTip="Z. B. Samstag 10–18 Uhr mindestens 1 Person mit Kasse" />
-              <ui:Button Content="Besetzung mindestens …" Icon="{ui:SymbolIcon PeopleTeam24}" Command="{Binding AddRuleCommand}" CommandParameter="staff"
+              <ui:Button Content="Besetzung mindestens …" Icon="{ui:SymbolIcon PeopleTeam24}" Command="{Binding AddRuleCommand}" CommandParameter="staff" Margin="0,0,8,0"
                          ToolTip="Z. B. Samstag 11–16 Uhr mindestens 5 Verkaufskräfte" />
+              <ui:Button Content="Höchstens abwesend …" Icon="{ui:SymbolIcon PersonProhibited24}" Command="{Binding AddRuleCommand}" CommandParameter="absent"
+                         ToolTip="Z. B. höchstens 2 Personen einer Abteilung gleichzeitig im Urlaub, krank oder frei" />
             </StackPanel>
           </Border>
           <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -224,7 +229,7 @@
                               <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                             </ItemsControl>
                           </StackPanel>
-                          <StackPanel Grid.Column="1" Margin="0,0,24,0">
+                          <StackPanel Grid.Column="1" Margin="0,0,24,0" Visibility="{Binding IsWindowType, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="Zeitfenster" Style="{StaticResource FieldLabel}" />
                             <StackPanel Orientation="Horizontal">
                               <ui:TextBox Text="{Binding FromText, UpdateSourceTrigger=LostFocus}" Width="80" />
@@ -234,8 +239,13 @@
                           </StackPanel>
                           <StackPanel Grid.Column="2" Orientation="Horizontal">
                             <StackPanel Margin="0,0,16,0">
-                              <TextBlock Text="Mindestens" Style="{StaticResource FieldLabel}" />
+                              <TextBlock Text="{Binding CountLabel}" Style="{StaticResource FieldLabel}" />
                               <ui:NumberBox Width="110" Value="{Binding Count, Mode=TwoWay}" Minimum="1" Maximum="30" SmallChange="1" SpinButtonPlacementMode="Inline" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding IsAbsentType, Converter={StaticResource BoolToVisibility}}">
+                              <TextBlock Text="der Abteilung (leer = alle)" Style="{StaticResource FieldLabel}" />
+                              <ComboBox Width="220" ItemsSource="{Binding DataContext.DepartmentNames, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        SelectedItem="{Binding Department, Mode=TwoWay}" />
                             </StackPanel>
                             <StackPanel Visibility="{Binding IsSkillType, Converter={StaticResource BoolToVisibility}}">
                               <TextBlock Text="mit Fähigkeit" Style="{StaticResource FieldLabel}" />
@@ -251,6 +261,68 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </Grid>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+
+      <!-- ================================================== 4. Zuschläge und Kosten -->
+      <Border Style="{StaticResource Card}" Padding="0" Visibility="{Binding Tab, Converter={StaticResource IntEqualsVisibility}, ConverterParameter=3}">
+        <DockPanel>
+          <Border DockPanel.Dock="Bottom" Padding="16,10" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+            <DockPanel>
+              <ui:Button DockPanel.Dock="Right" Content="Speichern" Icon="{ui:SymbolIcon Save24}" Appearance="Primary" Command="{Binding SaveCommand}" />
+              <TextBlock Style="{StaticResource CaptionText}" VerticalAlignment="Center" TextWrapping="Wrap"
+                         Text="Die Prozentsätze richten sich nach Tarif- oder Arbeitsvertrag – PEPOUT gibt keine vor. Grundlage für die Seite „Abrechnung“ und die Kostenübersicht." />
+            </DockPanel>
+          </Border>
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="20,16">
+              <TextBlock Text="Wöchentliches Personalkosten-Budget" FontWeight="SemiBold" />
+              <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,8" Text="Wird in der Abrechnung gegen die geplanten Kosten gestellt (0 = kein Budget). Stundenlöhne trägst du bei den Mitarbeitern ein." />
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,20">
+                <ui:NumberBox Width="180" Value="{Binding WeeklyBudget, Mode=TwoWay}" Minimum="0" Maximum="1000000" SmallChange="100" MaxDecimalPlaces="0" SpinButtonPlacementMode="Inline" />
+                <TextBlock Text="€ pro Woche" VerticalAlignment="Center" Margin="10,0,0,0" />
+              </StackPanel>
+
+              <DockPanel Margin="0,0,0,8">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                  <ui:Button Content="Sonntag" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddSurchargeCommand}" CommandParameter="sunday" Margin="0,0,6,0" />
+                  <ui:Button Content="Feiertag" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddSurchargeCommand}" CommandParameter="holiday" Margin="0,0,6,0" />
+                  <ui:Button Content="Zeitfenster" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddSurchargeCommand}" CommandParameter="window" />
+                </StackPanel>
+                <TextBlock Text="Zuschläge" FontWeight="SemiBold" VerticalAlignment="Center" />
+              </DockPanel>
+              <TextBlock Text="Noch keine Zuschläge angelegt." Style="{StaticResource CaptionText}" Visibility="{Binding Surcharges.Count, Converter={StaticResource ZeroToVisibility}}" />
+              <ItemsControl ItemsSource="{Binding Surcharges}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border CornerRadius="8" Padding="14,10" Margin="0,0,0,8" BorderThickness="1"
+                            Background="{DynamicResource ControlFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" /><ColumnDefinition Width="150" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="130" /><ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:TextBox Grid.Column="0" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Name" Margin="0,0,10,0" />
+                        <ComboBox Grid.Column="1" SelectedIndex="{Binding KindIndex, Mode=TwoWay}" Margin="0,0,10,0" HorizontalAlignment="Stretch">
+                          <ComboBoxItem Content="Sonntag" /><ComboBoxItem Content="Feiertag" /><ComboBoxItem Content="Zeitfenster" />
+                        </ComboBox>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,10,0" Visibility="{Binding IsWindow, Converter={StaticResource BoolToVisibility}}">
+                          <ui:TextBox Text="{Binding FromText, UpdateSourceTrigger=LostFocus}" Width="76" />
+                          <TextBlock Text="bis" VerticalAlignment="Center" Margin="6,0" />
+                          <ui:TextBox Text="{Binding ToText, UpdateSourceTrigger=LostFocus}" Width="76" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Orientation="Horizontal">
+                          <ui:NumberBox Width="96" Value="{Binding Percent, Mode=TwoWay}" Minimum="0" Maximum="500" SmallChange="5" MaxDecimalPlaces="1" SpinButtonPlacementMode="Inline" />
+                          <TextBlock Text="%" VerticalAlignment="Center" Margin="6,0,0,0" />
+                        </StackPanel>
+                        <ui:Button Grid.Column="4" Icon="{ui:SymbolIcon Delete24}" Margin="10,0,0,0" ToolTip="Zuschlag löschen"
+                                   Command="{Binding DataContext.RemoveSurchargeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
           </ScrollViewer>
         </DockPanel>
       </Border>

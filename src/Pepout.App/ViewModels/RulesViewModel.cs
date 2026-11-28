@@ -41,7 +41,8 @@ public partial class CustomRuleItem : ObservableObject
 
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
     [ObservableProperty] private string _name = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsSkillType))] private int _typeIndex;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsSkillType), nameof(IsAbsentType), nameof(IsWindowType), nameof(CountLabel))] private int _typeIndex;
+    [ObservableProperty] private string _department = "";
     [ObservableProperty] private bool _enabled = true;
     /// <summary>0 = Warnung, 1 = Fehler.</summary>
     [ObservableProperty] private int _severityIndex;
@@ -51,6 +52,20 @@ public partial class CustomRuleItem : ObservableObject
     [ObservableProperty] private double _count = 1;
     public DayFlag[] Days { get; set; } = DayNames.Select((n, i) => new DayFlag(n, i < 6)).ToArray();
     public bool IsSkillType => TypeIndex == 0;
+    public bool IsAbsentType => TypeIndex == 2;
+    public bool IsWindowType => TypeIndex != 2;
+    public string CountLabel => TypeIndex == 2 ? "Höchstens" : "Mindestens";
+}
+
+public partial class SurchargeItem : ObservableObject
+{
+    [ObservableProperty] private string _name = "";
+    /// <summary>0 = Sonntag, 1 = Feiertag, 2 = Zeitfenster.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsWindow))] private int _kindIndex;
+    [ObservableProperty] private string _fromText = "20:00";
+    [ObservableProperty] private string _toText = "23:59";
+    [ObservableProperty] private double _percent = 25;
+    public bool IsWindow => KindIndex == 2;
 }
 
 public partial class PersonRuleItem(Employee employee, string summary) : ObservableObject
@@ -81,6 +96,9 @@ public partial class RulesViewModel(BranchContext branch, WeekRepository weeks, 
     public ObservableCollection<string> SkillChoices { get; } = [];
 
     public ObservableCollection<CheckSettingItem> Checks { get; } = [];
+    public ObservableCollection<SurchargeItem> Surcharges { get; } = [];
+    public ObservableCollection<string> DepartmentNames { get; } = [];
+    [ObservableProperty] private double _weeklyBudget;
     public ObservableCollection<CustomRuleItem> Rules { get; } = [];
     public ObservableCollection<PersonRuleItem> People { get; } = [];
     public ObservableCollection<string> SkillNames { get; } = [];
@@ -155,11 +173,25 @@ public partial class RulesViewModel(BranchContext branch, WeekRepository weeks, 
         foreach (var s in await db.Skills.AsNoTracking().Where(s => s.BranchId == branch.Id).OrderBy(s => s.SortOrder).Select(s => s.Name).ToListAsync())
         { SkillNames.Add(s); SkillChoices.Add(s); }
 
+        DepartmentNames.Clear();
+        DepartmentNames.Add("");
+        foreach (var d in await db.Departments.AsNoTracking().Where(d => d.BranchId == branch.Id).OrderBy(d => d.SortOrder).Select(d => d.Name).ToListAsync())
+            DepartmentNames.Add(d);
+
+        WeeklyBudget = cfg.WeeklyBudget;
+        Surcharges.Clear();
+        foreach (var s in cfg.Surcharges)
+            Surcharges.Add(new SurchargeItem
+            {
+                Name = s.Name, KindIndex = (int)s.Kind, Percent = s.Percent,
+                FromText = s.From.ToString("HH\\:mm"), ToText = s.To.ToString("HH\\:mm"),
+            });
+
         Rules.Clear();
         foreach (var r in cfg.CustomRules)
             Rules.Add(new CustomRuleItem
             {
-                Id = r.Id, Name = r.Name, TypeIndex = r.Type == CustomRuleType.MinSkill ? 0 : 1, Enabled = r.Enabled, SeverityIndex = r.Strict ? 1 : 0,
+                Id = r.Id, Name = r.Name, TypeIndex = (int)r.Type, Department = r.Department, Enabled = r.Enabled, SeverityIndex = r.Strict ? 1 : 0,
                 FromText = r.From.ToString("HH\\:mm"), ToText = r.To.ToString("HH\\:mm"), Skill = r.Skill, Count = r.Count,
                 Days = CustomRuleItem.DayNames.Select((n, i) => new DayFlag(n, i < r.Days.Length && r.Days[i])).ToArray(),
             });
@@ -228,18 +260,31 @@ public partial class RulesViewModel(BranchContext branch, WeekRepository weeks, 
         {
             n++;
             if (string.IsNullOrWhiteSpace(r.Name)) { Message = $"Regel {n}: bitte einen Namen vergeben."; return; }
-            if (!TryTime(r.FromText, out var from) || !TryTime(r.ToText, out var to) || to <= from)
+            TimeOnly from = new(9, 30), to = new(20, 0);
+            if (r.IsWindowType && (!TryTime(r.FromText, out from) || !TryTime(r.ToText, out to) || to <= from))
             { Message = $"Regel „{r.Name}“: Zeitfenster nicht lesbar oder Ende vor Beginn (Beispiel 10:00 bis 18:00)."; return; }
             if (r.IsSkillType && string.IsNullOrWhiteSpace(r.Skill)) { Message = $"Regel „{r.Name}“: bitte eine Fähigkeit wählen."; return; }
             if (!r.Days.Any(d => d.IsOn)) { Message = $"Regel „{r.Name}“: mindestens ein Wochentag nötig."; return; }
             rules.Add(new CustomRule
             {
-                Id = r.Id, Name = r.Name.Trim(), Type = r.IsSkillType ? CustomRuleType.MinSkill : CustomRuleType.MinStaff, Enabled = r.Enabled,
+                Id = r.Id, Name = r.Name.Trim(), Type = (CustomRuleType)r.TypeIndex, Department = r.IsAbsentType ? r.Department : "", Enabled = r.Enabled,
                 Strict = r.SeverityIndex == 1, From = from, To = to, Skill = r.IsSkillType ? r.Skill : "", Count = (int)Math.Max(1, r.Count),
                 Days = r.Days.Select(d => d.IsOn).ToArray(),
             });
         }
         cfg.CustomRules = rules;
+
+        var surcharges = new List<SurchargeRule>();
+        foreach (var s in Surcharges)
+        {
+            if (string.IsNullOrWhiteSpace(s.Name)) { Message = "Jeder Zuschlag braucht einen Namen."; return; }
+            TimeOnly sf = new(20, 0), st = new(23, 59);
+            if (s.IsWindow && (!TryTime(s.FromText, out sf) || !TryTime(s.ToText, out st))) { Message = $"Zuschlag „{s.Name}“: Zeitfenster bitte als HH:mm angeben."; return; }
+            surcharges.Add(new SurchargeRule { Name = s.Name.Trim(), Kind = (SurchargeKind)s.KindIndex, From = sf, To = st, Percent = Math.Max(0, s.Percent) });
+        }
+        if (surcharges.GroupBy(s => s.Name, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1)) { Message = "Zuschlagsnamen müssen eindeutig sein."; return; }
+        cfg.Surcharges = surcharges;
+        cfg.WeeklyBudget = Math.Max(0, WeeklyBudget);
 
         await branch.SaveConfigAsync(cfg);
         Message = "Gespeichert – der Wochen-Check nutzt die Regeln sofort.";
@@ -247,8 +292,36 @@ public partial class RulesViewModel(BranchContext branch, WeekRepository weeks, 
     }
 
     [RelayCommand]
+    private void AddSurcharge(string kind)
+    {
+        Surcharges.Add(kind switch
+        {
+            "sunday" => new SurchargeItem { Name = "Sonntag", KindIndex = 0, Percent = 50 },
+            "holiday" => new SurchargeItem { Name = "Feiertag", KindIndex = 1, Percent = 100 },
+            _ => new SurchargeItem { Name = "Spätdienst", KindIndex = 2, FromText = "20:00", ToText = "23:59", Percent = 25 },
+        });
+        Message = "Zuschlag angelegt – Prozentsatz laut Tarif- oder Arbeitsvertrag anpassen und speichern.";
+    }
+
+    [RelayCommand]
+    private void RemoveSurcharge(SurchargeItem? item)
+    {
+        if (item is not null) Surcharges.Remove(item);
+    }
+
+    [RelayCommand]
     private void AddRule(string type)
     {
+        if (type == "absent")
+        {
+            Rules.Add(new CustomRuleItem
+            {
+                Name = "Höchstens zwei gleichzeitig abwesend", TypeIndex = 2, Count = 2,
+                Days = CustomRuleItem.DayNames.Select(d => new DayFlag(d, true)).ToArray(),
+            });
+            Message = "Neue Regel unten angelegt – Abteilung wählen (leer = alle) und speichern.";
+            return;
+        }
         var skillType = type == "skill";
         Rules.Add(new CustomRuleItem
         {

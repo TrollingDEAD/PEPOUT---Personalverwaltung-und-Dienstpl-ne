@@ -91,6 +91,10 @@ public partial class PersonEditor : ObservableObject
     [ObservableProperty] private string _vacationDays = "30";
     [ObservableProperty] private string _carryHours = "0";
     [ObservableProperty] private bool _isActive = true;
+    [ObservableProperty] private string _hourlyRate = "0";
+    [ObservableProperty] private string _earningsLimit = "0";
+    [ObservableProperty] private DateTime? _probationEnd;
+    [ObservableProperty] private DateTime? _contractEnd;
     [ObservableProperty] private string _error = "";
     [ObservableProperty] private bool _isDirty;
 
@@ -103,7 +107,20 @@ public partial class PersonEditor : ObservableObject
         WeeklyHours = e.WeeklyHours.ToString("0.##", CultureInfo.GetCultureInfo("de-DE")),
         VacationDays = e.VacationDays.ToString(), CarryHours = e.CarryHours.ToString("0.##", CultureInfo.GetCultureInfo("de-DE")),
         IsActive = e.IsActive,
+        HourlyRate = e.HourlyRate.ToString("0.##", CultureInfo.GetCultureInfo("de-DE")),
+        EarningsLimit = e.MonthlyEarningsLimit.ToString("0.##", CultureInfo.GetCultureInfo("de-DE")),
+        ProbationEnd = e.ProbationEnd?.ToDateTime(TimeOnly.MinValue),
+        ContractEnd = e.ContractEnd?.ToDateTime(TimeOnly.MinValue),
     };
+}
+
+public partial class ContractItem : ObservableObject
+{
+    [ObservableProperty] private DateTime _validFrom = DateTime.Today;
+    [ObservableProperty] private double _weeklyHours = 40;
+    [ObservableProperty] private double _vacationDays = 30;
+    [ObservableProperty] private double _hourlyRate;
+    [ObservableProperty] private string _note = "";
 }
 
 public partial class SkillToggle(SkillToggleHost host, int skillId, string name, bool on) : ObservableObject
@@ -228,8 +245,38 @@ public partial class EmployeesViewModel(IDbContextFactory<PepoutDbContext> dbFac
         _ = LoadEditorAsync(value.Employee);
     }
 
+    public ObservableCollection<ContractItem> Contracts { get; } = [];
+
+    [RelayCommand]
+    private void AddContract()
+    {
+        var c = new ContractItem { ValidFrom = DateTime.Today };
+        if (Editor is { } ed)
+        {
+            if (TryNumber(ed.WeeklyHours, out var soll)) c.WeeklyHours = soll;
+            if (double.TryParse(ed.VacationDays, out var vac)) c.VacationDays = vac;
+            if (TryNumber(ed.HourlyRate, out var rate)) c.HourlyRate = rate;
+        }
+        Contracts.Add(c);
+        if (Editor is not null) Editor.IsDirty = true;
+    }
+
+    [RelayCommand]
+    private void RemoveContract(ContractItem? item)
+    {
+        if (item is null) return;
+        Contracts.Remove(item);
+        if (Editor is not null) Editor.IsDirty = true;
+    }
+
     private async Task LoadEditorAsync(Employee e)
     {
+        await using (var cdb = await dbFactory.CreateDbContextAsync())
+        {
+            Contracts.Clear();
+            foreach (var c in await cdb.Contracts.AsNoTracking().Where(c => c.EmployeeId == e.Id).OrderBy(c => c.ValidFrom).ToListAsync())
+                Contracts.Add(new ContractItem { ValidFrom = c.ValidFrom.ToDateTime(TimeOnly.MinValue), WeeklyHours = c.WeeklyHours, VacationDays = c.VacationDays, HourlyRate = c.HourlyRate, Note = c.Note });
+        }
         BeginEdit(PersonEditor.From(e));
         Message = "";
         await LoadStatsAndSkillsAsync(e);
@@ -317,6 +364,9 @@ public partial class EmployeesViewModel(IDbContextFactory<PepoutDbContext> dbFac
         if (string.IsNullOrWhiteSpace(ed.LastName)) { ed.Error = "Bitte einen Nachnamen eintragen."; return; }
         if (!TryNumber(ed.WeeklyHours, out var soll)) { ed.Error = "Soll-Stunden: bitte eine Zahl ≥ 0 eingeben (0 = Aushilfe auf Abruf)."; return; }
         if (!int.TryParse(ed.VacationDays, out var vac) || vac < 0) { ed.Error = "Urlaubsanspruch: bitte eine ganze Zahl ≥ 0 eingeben."; return; }
+        if (!TryNumber(ed.HourlyRate, out var rate)) { ed.Error = "Stundenlohn: bitte eine Zahl ≥ 0 eingeben."; return; }
+        if (!TryNumber(ed.EarningsLimit, out var limit)) { ed.Error = "Verdienstgrenze: bitte eine Zahl ≥ 0 eingeben (0 = keine)."; return; }
+        if (Contracts.GroupBy(c => c.ValidFrom.Date).Any(g => g.Count() > 1)) { ed.Error = "Zwei Vertragseinträge haben dasselbe Datum."; return; }
         if (!double.TryParse(ed.CarryHours.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var carry)) { ed.Error = "Übertrag: bitte eine Zahl eingeben."; return; }
 
         int savedId;
@@ -334,11 +384,23 @@ public partial class EmployeesViewModel(IDbContextFactory<PepoutDbContext> dbFac
             e.Salutation = ed.Salutation.Trim(); e.FirstName = ed.FirstName.Trim(); e.LastName = ed.LastName.Trim();
             e.PersonnelNumber = ed.PersonnelNumber.Trim(); e.IsTrainee = ed.IsTrainee; e.Role = ed.Role.Trim();
             e.WeeklyHours = soll; e.VacationDays = vac; e.CarryHours = carry; e.IsActive = ed.IsActive;
+            e.HourlyRate = rate; e.MonthlyEarningsLimit = limit;
+            e.ProbationEnd = ed.ProbationEnd is { } pe ? DateOnly.FromDateTime(pe) : null;
+            e.ContractEnd = ed.ContractEnd is { } ce ? DateOnly.FromDateTime(ce) : null;
             if (e.DepartmentId != ed.DepartmentId && !ed.IsNew)
                 e.SortOrder = (await db.Employees.Where(x => x.BranchId == branch.Id && x.DepartmentId == ed.DepartmentId).MaxAsync(x => (int?)x.SortOrder) ?? 0) + 1;
             e.DepartmentId = ed.DepartmentId;
             await db.SaveChangesAsync();
             savedId = e.Id;
+
+            db.Contracts.RemoveRange(await db.Contracts.Where(c => c.EmployeeId == savedId).ToListAsync());
+            foreach (var c in Contracts)
+                db.Contracts.Add(new EmployeeContract
+                {
+                    EmployeeId = savedId, ValidFrom = DateOnly.FromDateTime(c.ValidFrom), WeeklyHours = c.WeeklyHours,
+                    VacationDays = (int)c.VacationDays, HourlyRate = c.HourlyRate, Note = c.Note.Trim(),
+                });
+            await db.SaveChangesAsync();
         }
 
         Message = "Gespeichert.";

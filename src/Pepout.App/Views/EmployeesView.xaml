@@ -255,6 +255,60 @@
                 </StackPanel>
               </Grid>
 
+              <!-- Lohn, Verdienstgrenze, Fristen -->
+              <TextBlock Text="Lohn und Fristen" Style="{StaticResource SectionHeader}" FontSize="15" Margin="0,0,0,10" />
+              <Grid Margin="0,0,0,22">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                  <TextBlock Text="Stundenlohn (€ brutto)" Style="{StaticResource FieldLabel}" />
+                  <ui:TextBox Text="{Binding HourlyRate, UpdateSourceTrigger=PropertyChanged}" ToolTip="Für Kostenplanung und Verdienstgrenze; 0 = nicht hinterlegt" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="Verdienstgrenze pro Monat (€)" Style="{StaticResource FieldLabel}" />
+                  <ui:TextBox Text="{Binding EarningsLimit, UpdateSourceTrigger=PropertyChanged}" ToolTip="z. B. Minijob-Grenze; 0 = keine" />
+                </StackPanel>
+                <StackPanel Grid.Column="4">
+                  <TextBlock Text="Probezeit endet" Style="{StaticResource FieldLabel}" />
+                  <DatePicker SelectedDate="{Binding ProbationEnd}" SelectedDateFormat="Short" />
+                </StackPanel>
+                <StackPanel Grid.Column="6">
+                  <TextBlock Text="Befristet bis" Style="{StaticResource FieldLabel}" />
+                  <DatePicker SelectedDate="{Binding ContractEnd}" SelectedDateFormat="Short" />
+                </StackPanel>
+              </Grid>
+
+              <!-- Vertragshistorie -->
+              <DockPanel Margin="0,0,0,8">
+                <ui:Button DockPanel.Dock="Right" Content="Vertragsänderung" Icon="{ui:SymbolIcon Add24}"
+                           Command="{Binding DataContext.AddContractCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                <TextBlock Text="Vertragshistorie" Style="{StaticResource SectionHeader}" FontSize="15" VerticalAlignment="Center" />
+              </DockPanel>
+              <TextBlock Style="{StaticResource CaptionText}" TextWrapping="Wrap" Margin="0,0,0,8"
+                         Text="Ändert sich Soll, Urlaubsanspruch oder Lohn zu einem Stichtag, trägst du hier den Stand ab diesem Datum ein. Der Plan rechnet pro Woche mit dem dann gültigen Stand. Ohne Einträge gelten die Werte oben." />
+              <ItemsControl ItemsSource="{Binding DataContext.Contracts, RelativeSource={RelativeSource AncestorType=UserControl}}" Margin="0,0,0,22">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border CornerRadius="8" Padding="12,8" Margin="0,0,0,6" BorderThickness="1"
+                            Background="{DynamicResource ControlFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="140" /><ColumnDefinition Width="110" /><ColumnDefinition Width="110" /><ColumnDefinition Width="110" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <DatePicker Grid.Column="0" SelectedDate="{Binding ValidFrom}" SelectedDateFormat="Short" Margin="0,0,8,0" ToolTip="Gilt ab" />
+                        <ui:NumberBox Grid.Column="1" Value="{Binding WeeklyHours, Mode=TwoWay}" Minimum="0" Maximum="60" SmallChange="1" MaxDecimalPlaces="1" PlaceholderText="Std/Woche" Margin="0,0,8,0" ToolTip="Soll Stunden pro Woche" />
+                        <ui:NumberBox Grid.Column="2" Value="{Binding VacationDays, Mode=TwoWay}" Minimum="0" Maximum="60" SmallChange="1" MaxDecimalPlaces="0" PlaceholderText="Urlaub" Margin="0,0,8,0" ToolTip="Urlaubstage pro Jahr" />
+                        <ui:NumberBox Grid.Column="3" Value="{Binding HourlyRate, Mode=TwoWay}" Minimum="0" Maximum="500" SmallChange="0.5" MaxDecimalPlaces="2" PlaceholderText="€/Std" Margin="0,0,8,0" ToolTip="Stundenlohn" />
+                        <ui:TextBox Grid.Column="4" Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Bemerkung" Margin="0,0,8,0" />
+                        <ui:Button Grid.Column="5" Icon="{ui:SymbolIcon Delete24}" ToolTip="Eintrag entfernen"
+                                   Command="{Binding DataContext.RemoveContractCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
               <!-- Bereiche, die nur für gespeicherte Personen gelten -->
               <StackPanel>
                 <StackPanel.Style>

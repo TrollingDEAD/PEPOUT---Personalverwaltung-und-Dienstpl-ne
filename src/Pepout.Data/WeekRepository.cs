@@ -100,6 +100,12 @@ public class WeekRepository(IDbContextFactory<PepoutDbContext> dbFactory)
             .OrderBy(b => b.Date).ThenBy(b => b.Start).ToListAsync();
     }
 
+    public async Task<IReadOnlyList<EmployeeContract>> LoadContractsAsync(int branchId)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        return await db.Contracts.AsNoTracking().Where(c => db.Employees.Any(e => e.Id == c.EmployeeId && e.BranchId == branchId)).ToListAsync();
+    }
+
     /// <summary>Fähigkeiten und Wünsche für einen Zeitraum (z. B. zur Prüfung von Urlaubsanträgen).</summary>
     public async Task<WeekExtras> LoadExtrasAsync(int branchId, DateOnly from, DateOnly to)
     {
