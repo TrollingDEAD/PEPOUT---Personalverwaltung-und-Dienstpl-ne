@@ -81,6 +81,37 @@ public class PageSmokeTests(AppFixture app)
     }
 
     [Fact]
+    public async Task Pdf_and_png_export_produce_valid_files()
+    {
+        var dir = System.IO.Path.Combine(TestEnvironment.DataDir, "export");
+        System.IO.Directory.CreateDirectory(dir);
+        await app.RunAsync(() =>
+        {
+            var element = new System.Windows.Controls.Border
+            {
+                Width = 600, Height = 300, Background = System.Windows.Media.Brushes.White,
+                Child = new System.Windows.Controls.TextBlock { Text = "Dienstplan Test", FontSize = 30, Foreground = System.Windows.Media.Brushes.Black },
+            };
+            Pepout.App.Services.PdfExport.Save(element, System.IO.Path.Combine(dir, "t.pdf"), a3: false, landscape: true, "Test");
+            Pepout.App.Services.ImageExport.SavePng(Pepout.App.Services.ImageExport.Render(element), System.IO.Path.Combine(dir, "t.png"));
+            return Task.CompletedTask;
+        });
+
+        var pdf = await System.IO.File.ReadAllBytesAsync(System.IO.Path.Combine(dir, "t.pdf"));
+        Assert.True(pdf.Length > 1000);
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf, 0, 4));
+        var text = System.Text.Encoding.Latin1.GetString(pdf);
+        Assert.Contains("/DCTDecode", text);
+        Assert.Contains("%%EOF", text);
+        Assert.Contains("/MediaBox [0 0 841.89 595.28]", text);   // A4 quer
+        // Kreuztabelle: der Startpunkt der xref-Tabelle stimmt
+        var startxref = int.Parse(text[(text.LastIndexOf("startxref", StringComparison.Ordinal) + 10)..].Split('\n')[0]);
+        Assert.Equal("xref", text.Substring(startxref, 4));
+        var png = await System.IO.File.ReadAllBytesAsync(System.IO.Path.Combine(dir, "t.png"));
+        Assert.Equal(0x89, png[0]);
+    }
+
+    [Fact]
     public async Task Every_navigation_key_in_the_shortcut_list_exists()
     {
         await app.RunAsync(() =>

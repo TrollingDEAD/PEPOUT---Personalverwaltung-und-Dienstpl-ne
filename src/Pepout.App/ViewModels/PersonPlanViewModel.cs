@@ -148,6 +148,37 @@ public partial class PersonPlanViewModel(WeekRepository weeks, BranchContext bra
         Message = "Bild gespeichert.";
     }
 
+    /// <summary>Speichert den angezeigten Zeitraum als PDF (A4 quer).</summary>
+    [RelayCommand]
+    private void SavePdf()
+    {
+        if (SelectedEmployee is null || (Mode == 0 && Weeks.Count == 0)) return;
+        var name = string.Concat(SelectedEmployee.DisplayName.Where(char.IsLetterOrDigit));
+        var dlg = new Microsoft.Win32.SaveFileDialog { Filter = "PDF (*.pdf)|*.pdf", FileName = $"Dienstplan_{name}_{(Mode == 1 ? Year.ToString() : "KW" + WeekMath.IsoWeek(From))}.pdf" };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            Services.PdfExport.Save(ExportElement(), dlg.FileName, a3: false, landscape: true, $"Einzelplan {SelectedEmployee.DisplayName}");
+            Message = $"PDF gespeichert: {dlg.FileName}";
+        }
+        catch (Exception ex) { Message = "PDF konnte nicht erstellt werden: " + ex.Message; }
+    }
+
+    /// <summary>Exportiert den Plan als Kalenderdatei (.ics) zum Einlesen in Handy-Kalender oder Outlook.</summary>
+    [RelayCommand]
+    private async Task SaveCalendarAsync()
+    {
+        if (SelectedEmployee is null) return;
+        var name = string.Concat(SelectedEmployee.DisplayName.Where(char.IsLetterOrDigit));
+        var dlg = new Microsoft.Win32.SaveFileDialog { Filter = "Kalenderdatei (*.ics)|*.ics", FileName = $"Dienstplan_{name}.ics" };
+        if (dlg.ShowDialog() != true) return;
+        var from = Mode == 1 ? new DateOnly(Year, 1, 1) : From;
+        var to = Mode == 1 ? new DateOnly(Year, 12, 31) : From.AddDays(7 * WeekCount - 1);
+        var list = (await weeks.LoadRangeAsync(branch.Id, from, to)).Where(a => a.EmployeeId == SelectedEmployee.Id).ToList();
+        System.IO.File.WriteAllText(dlg.FileName, Pepout.Core.Planning.CalendarExport.Build(SelectedEmployee, list, branch.Current.Name), new System.Text.UTF8Encoding(false));
+        Message = $"Kalenderdatei gespeichert ({list.Count} Einträge): {dlg.FileName}";
+    }
+
     /// <summary>Legt den Plan als Bild in die Zwischenablage, damit er direkt in Chat oder Mail eingefügt werden kann.</summary>
     [RelayCommand]
     private void CopyImage()
