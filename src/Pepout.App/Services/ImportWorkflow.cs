@@ -60,16 +60,19 @@ public class ImportWorkflow(PlanImportService import)
 
             var first = plans[0];
             var warnings = plans.Sum(p => p.Warnings.Count);
+            var report = ImportCheck.Analyze(plans, await import.ExistingPeopleAsync());
             var ask = MessageBox.Show(owner,
                 $"{plans.Count} Woche(n): {string.Join(", ", plans.Select(p => $"{p.Sheet} ({p.Monday:dd.MM.yyyy})"))}\n" +
                 $"{first.Employees.Count} Mitarbeiter in {first.Employees.Select(x => x.Department).Distinct().Count()} Abteilungen.\n\n" +
                 "Vorhandene Mitarbeiter (gleicher Name) werden aktualisiert, die Einträge dieser Wochen überschrieben.\nImportieren?" +
                 (warnings > 0 ? $"\n\nHinweise: {warnings} Felder nicht erkannt:\n  " + string.Join("\n  ", plans.SelectMany(p => p.Warnings).Take(8)) + (warnings > 8 ? "\n  …" : "") : "") +
+                (report.HasFindings ? "\n\nPrüfung:\n" + report.ToText() : "") +
                 (hasSkills || hasStaff ? $"\n\nZusätzlich gefunden und übernommen: {string.Join(", ", new[] { hasSkills ? "Fähigkeiten" : null, hasStaff ? "Mitarbeiter-Stammdaten (Soll, Urlaubsanspruch, Übertrag)" : null }.Where(x => x is not null))}." : "") +
                 (failed.Count > 0 ? $"\n\nÜbersprungen: {string.Join(", ", failed)}" : ""),
                 "Import", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (ask != MessageBoxResult.Yes) return;
 
+            var safety = SafetyBackup.Create("import");   // falls etwas nicht stimmt: unter Einstellungen › Sicherungen zurückholen
             foreach (var plan in plans) await import.ImportAsync(plan);
 
             SkillImport? skills = null;
@@ -83,6 +86,7 @@ public class ImportWorkflow(PlanImportService import)
             catch (InvalidDataException) { /* Stammdaten sind optional: Plan ist schon importiert */ }
             finally { Mouse.OverrideCursor = null; }
             if (skills is not null || staff is not null) await import.ImportMasterAsync(skills, staff);
+            if (safety is not null) Serilog.Log.Information("Sicherung vor Import: {Path}", safety);
             Imported?.Invoke(first.Monday);
         }
         catch (Exception ex)

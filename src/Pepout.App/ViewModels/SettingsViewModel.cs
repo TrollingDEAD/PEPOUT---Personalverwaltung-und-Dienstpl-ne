@@ -474,8 +474,10 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
         var ask = Dialogs.Show($"Filiale „{SelectedBranch.Name}“ mit allen Mitarbeitern und Plänen endgültig löschen?",
             "Filiale löschen", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (ask != MessageBoxResult.Yes) return;
+        var safety = SafetyBackup.Create("filiale-loeschen");
         await branch.DeleteAsync(SelectedBranch.Id);
         await LoadAsync();
+        if (safety is not null) Message = $"Filiale gelöscht. Sicherung davor: {Path.GetFileName(safety)}";
     }
 
     // ================================================================== Daten, Update, Darstellung

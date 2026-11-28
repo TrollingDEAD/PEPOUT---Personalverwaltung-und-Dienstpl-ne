@@ -75,6 +75,15 @@ public class PlanImportService(IDbContextFactory<PepoutDbContext> dbFactory, Bra
         return (skillsDone, marksDone, staffDone);
     }
 
+    /// <summary>Vorname/Nachname aller Personen der aktuellen Filiale (für die Import-Prüfung).</summary>
+    public async Task<List<(string First, string Last)>> ExistingPeopleAsync()
+    {
+        var branchId = branch.Id;
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var list = await db.Employees.AsNoTracking().Where(e => e.BranchId == branchId).Select(e => new { e.FirstName, e.LastName }).ToListAsync();
+        return list.Select(e => (e.FirstName, e.LastName)).ToList();
+    }
+
     public async Task<ImportResult> ImportAsync(ImportedPlan plan)
     {
         var branchId = branch.Id;
