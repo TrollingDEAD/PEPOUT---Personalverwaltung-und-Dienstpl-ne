@@ -59,6 +59,7 @@ public sealed class AppFixture : IDisposable
             PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
 
             Dialogs.Show = (_, _, _, _) => MessageBoxResult.Yes;   // Rückfragen automatisch bestätigen
+            Dialogs.AskText = (_, _, initial, _) => string.IsNullOrEmpty(initial) ? "Test-Aushang" : initial;
 
             var s = new ServiceCollection();
             s.AddLogging();
@@ -84,6 +85,7 @@ public sealed class AppFixture : IDisposable
             s.AddSingleton<SickViewModel>();
             s.AddSingleton<TimeTrackingViewModel>();
             s.AddSingleton<PayViewModel>();
+            s.AddSingleton<ScenarioViewModel>();
             s.AddSingleton<EvaluationViewModel>();
             s.AddSingleton<EmployeesViewModel>();
             s.AddSingleton<SettingsViewModel>();

@@ -37,8 +37,16 @@ public partial class PlanView : UserControl
             _vm.FocusRequested += OnFocusRequested;
             _vm.PendingRequested += OnPending;
             _vm.AutoPlanProposed += OnAutoPlan;
+            _vm.PublicationsRequested += OnPublications;
             Dispatcher.BeginInvoke(OnPending, System.Windows.Threading.DispatcherPriority.Loaded);
         }
+    }
+
+    private void OnPublications(IReadOnlyList<Pepout.Core.Models.PlanPublication> list)
+    {
+        if (_vm is null) return;
+        var vm = _vm;
+        new PublicationsWindow(vm.Title, list, vm.DiffToCurrent, vm.RestorePublicationAsync) { Owner = Window.GetWindow(this) }.ShowDialog();
     }
 
     private void OnAutoPlan(IReadOnlyList<AutoPlanVariant> variants, IReadOnlyDictionary<int, string> names, string standard)
@@ -65,7 +73,7 @@ public partial class PlanView : UserControl
 
     private void Unhook()
     {
-        if (_vm is not null) { _vm.FocusRequested -= OnFocusRequested; _vm.PendingRequested -= OnPending; _vm.AutoPlanProposed -= OnAutoPlan; }
+        if (_vm is not null) { _vm.FocusRequested -= OnFocusRequested; _vm.PendingRequested -= OnPending; _vm.AutoPlanProposed -= OnAutoPlan; _vm.PublicationsRequested -= OnPublications; }
         _vm = null;
     }
 

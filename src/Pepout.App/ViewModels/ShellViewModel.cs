@@ -43,7 +43,7 @@ public partial class ShellViewModel : ObservableObject
 
     public ShellViewModel(BranchContext branch, UiSettings ui, StartOptions start, UpdateService updates, ImportWorkflow import,
         DashboardViewModel dashboard, PlanViewModel plan, DayViewModel day, PersonPlanViewModel person, StandardWeeksViewModel standard, WishesViewModel wishes,
-        SkillsViewModel skills, RulesViewModel rules, VacationViewModel vacation, SickViewModel sick, TimeTrackingViewModel time, PayViewModel pay, EvaluationViewModel evaluation, PostingViewModel posting,
+        SkillsViewModel skills, RulesViewModel rules, VacationViewModel vacation, SickViewModel sick, TimeTrackingViewModel time, PayViewModel pay, ScenarioViewModel scenario, EvaluationViewModel evaluation, PostingViewModel posting,
         EmployeesViewModel employees, SettingsViewModel settings)
     {
         _branch = branch;
@@ -70,6 +70,7 @@ public partial class ShellViewModel : ObservableObject
             new("wishes", "PLANEN", "Wünsche", SymbolRegular.HeartPulse24, wishes),
             new("skills", "PRÜFEN", "Fähigkeiten", SymbolRegular.Certificate24, skills),
             new("rules", "PRÜFEN", "Regeln", SymbolRegular.ShieldCheckmark24, rules),
+            new("scenario", "PRÜFEN", "Szenario", SymbolRegular.BranchFork24, scenario),
             new("vacation", "ABWESENHEIT", "Urlaub", SymbolRegular.WeatherSunny24, vacation),
             new("sick", "ABWESENHEIT", "Krankenstand", SymbolRegular.Stethoscope24, sick),
             new("time", "AUSWERTEN", "Zeiterfassung", SymbolRegular.Timer24, time),

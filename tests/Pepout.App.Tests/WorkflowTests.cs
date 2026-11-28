@@ -181,6 +181,33 @@ public class WorkflowTests(AppFixture app)
     }
 
     [Fact]
+    public async Task Publishing_marks_later_changes_and_restoring_brings_the_published_state_back()
+    {
+        var plan = await FreshPlanAsync();
+        await app.RunAsync(() => { Cell(plan, "Anders", 0).Text = "1"; Cell(plan, "Berger", 0).Text = "2"; return Task.CompletedTask; });
+        await AppFixture.EventuallyAsync(async () => (await app.AssignmentsAsync(Monday, Monday.AddDays(6))).Count == 2);
+
+        await app.RunAsync(() => plan.PublishCommand.ExecuteAsync(null));
+        Assert.True(plan.HasPublication);
+        Assert.Equal(0, plan.ChangesSincePublish);
+
+        await app.RunAsync(() => { Cell(plan, "Anders", 0).Text = "2"; Cell(plan, "Clemens", 1).Text = "1"; return Task.CompletedTask; });
+        await AppFixture.EventuallyAsync(() => Task.FromResult(plan.ChangesSincePublish == 2));
+        Assert.True(Cell(plan, "Clemens", 1).ChangedSincePublish);
+
+        var pub = await app.RunAsync(async () =>
+        {
+            var factory = app.Get<IDbContextFactory<PepoutDbContext>>();
+            await using var db = await factory.CreateDbContextAsync();
+            return await db.Publications.AsNoTracking().OrderByDescending(p => p.Version).FirstAsync();
+        });
+        await app.RunAsync(() => plan.RestorePublicationAsync(pub));
+
+        Assert.Equal(0, plan.ChangesSincePublish);
+        Assert.Equal(2, (await app.AssignmentsAsync(Monday, Monday.AddDays(6))).Count);
+    }
+
+    [Fact]
     public async Task Data_version_changes_with_every_save_so_cached_evaluations_refresh()
     {
         var before = DataVersion.Current;

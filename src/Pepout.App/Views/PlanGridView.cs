@@ -338,6 +338,14 @@ public class PlanGridView : UserControl
 
         grid.Children.Add(box);
         grid.Children.Add(hours);
+        var changedMark = new System.Windows.Shapes.Ellipse
+        {
+            Width = 7, Height = 7, Fill = Palette.Warn, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 3, 3, 0), IsHitTestVisible = false, ToolTip = "Seit dem Aushang (Veröffentlichung) geändert",
+        };
+        changedMark.SetBinding(VisibilityProperty, new Binding(nameof(DayCell.ChangedSincePublish)) { Source = cell, Converter = new BooleanToVisibilityConverter() });
+        Grid.SetColumnSpan(changedMark, 2);
+        grid.Children.Add(changedMark);
         inner.Child = grid;
         outer.Child = inner;
         return outer;

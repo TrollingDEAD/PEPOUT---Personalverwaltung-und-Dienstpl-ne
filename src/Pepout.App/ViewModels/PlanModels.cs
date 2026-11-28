@@ -116,6 +116,9 @@ public partial class DayCell(PlanViewModel plan, PlanRow row, DateOnly date) : O
 
     public ShiftEntry Entry => _entry;
 
+    /// <summary>Gegenüber dem zuletzt veröffentlichten Stand (Aushang) geändert.</summary>
+    [ObservableProperty] private bool _changedSincePublish;
+
     public void SetEntry(ShiftEntry e)
     {
         _entry = e;

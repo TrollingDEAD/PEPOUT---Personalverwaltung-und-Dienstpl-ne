@@ -44,6 +44,9 @@
                    ToolTip="Kopiert die Vorwoche in alle noch leeren Felder dieser Woche." />
         <ui:Button x:Name="StandardButton" Content="Standardwoche" Icon="{ui:SymbolIcon CalendarTemplate24}" Click="Standard_Click" Margin="0,0,8,0"
                    ToolTip="Füllt leere Felder mit Standardwoche A, B oder automatisch (ungerade KW = A)." />
+        <ui:Button Content="Veröffentlichen" Icon="{ui:SymbolIcon Send24}" Command="{Binding PublishCommand}" Margin="0,0,4,0"
+                   ToolTip="Hält den jetzigen Stand fest (z. B. beim Aushängen). Spätere Änderungen werden im Plan markiert." />
+        <ui:Button Icon="{ui:SymbolIcon History24}" Command="{Binding ShowPublicationsCommand}" Margin="0,0,8,0" ToolTip="Veröffentlichte Stände ansehen oder wiederherstellen" />
         <ui:Button Content="Automatisch füllen …" Icon="{ui:SymbolIcon Sparkle24}" Appearance="Primary" Command="{Binding AutoFillCommand}" Margin="0,0,8,0"
                    ToolTip="Füllt leere Felder: erst aus der Standardwoche, dann Lücken (Besetzung, Kasse, Abschluss, eigene Regeln). Beachtet Wünsche, Personenregeln und Arbeitszeitrecht. Vorhandenes bleibt unverändert." />
         <ui:Button Icon="{ui:SymbolIcon ArrowUndo24}" Command="{Binding UndoCommand}" Margin="0,0,4,0" ToolTip="Rückgängig (Strg+Z)"
@@ -60,6 +63,7 @@
         <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
           <TextBlock Text="{Binding WeekLabel}" FontSize="24" FontWeight="SemiBold" LineHeight="26" />
           <TextBlock Text="{Binding RangeLabel}" Style="{StaticResource CaptionText}" FontSize="12" />
+          <TextBlock Text="{Binding PublicationText}" FontSize="11" Margin="0,1,0,0" Opacity="0.75" ToolTip="Stand des Aushangs; Felder mit orangem Punkt wurden danach geändert" />
         </StackPanel>
         <ui:Button Content="Heute" Command="{Binding TodayCommand}" Margin="0,0,8,0" />
         <DatePicker SelectedDate="{Binding JumpDate}" SelectedDateFormat="Short" Width="140" ToolTip="Zu einem Datum springen" />

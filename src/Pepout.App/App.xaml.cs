@@ -50,6 +50,7 @@ public partial class App : Application
                 s.AddSingleton<SickViewModel>();
                 s.AddSingleton<TimeTrackingViewModel>();
                 s.AddSingleton<PayViewModel>();
+                s.AddSingleton<ScenarioViewModel>();
                 s.AddSingleton<EvaluationViewModel>();
                 s.AddSingleton<EmployeesViewModel>();
                 s.AddSingleton<SettingsViewModel>();

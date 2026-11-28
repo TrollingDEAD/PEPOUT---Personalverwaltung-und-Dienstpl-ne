@@ -155,6 +155,7 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
                 Rows.Add(row);
             }
 
+            await LoadPublicationAsync();
             Recompute();
             SyncJumpDate();
             OnPropertyChanged(nameof(Title));
@@ -218,6 +219,95 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
         var ids = _employeeList.Select(e => e.Id).ToList();
         var names = await db.StandardWeek.AsNoTracking().Where(s => ids.Contains(s.EmployeeId)).Select(s => s.Variant).Distinct().ToListAsync();
         return ["A", "B", .. names.Where(n => n is not ("A" or "B")).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    // ------------------------------------------------------------------ Veröffentlichen (Aushang-Stand)
+
+    private PlanPublication? _publication;
+    private Dictionary<(int, DateOnly), ShiftEntry> _published = [];
+
+    [ObservableProperty] private string _publicationText = "Noch nicht veröffentlicht";
+    [ObservableProperty] private int _changesSincePublish;
+    public bool HasPublication => _publication is not null;
+
+    private async Task LoadPublicationAsync()
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        _publication = await db.Publications.AsNoTracking().Where(p => p.BranchId == branch.Id && p.WeekStart == Monday).OrderByDescending(p => p.Version).FirstOrDefaultAsync();
+        _published = _publication is null ? [] : _publication.Snapshot.ToDictionary(s => (s.EmployeeId, s.Date), s => s.ToEntry());
+        OnPropertyChanged(nameof(HasPublication));
+    }
+
+    /// <summary>Markiert Felder, die sich seit dem Aushang geändert haben, und aktualisiert die Zusammenfassung.</summary>
+    private void UpdatePublicationMarks()
+    {
+        var changes = 0;
+        foreach (var row in Rows.Where(r => !r.IsHeader))
+            foreach (var cell in row.Cells)
+            {
+                var was = _published.GetValueOrDefault((row.Employee!.Id, cell.Date), ShiftEntry.Unplanned);
+                var changed = _publication is not null && was != cell.Entry;
+                cell.ChangedSincePublish = changed;
+                if (changed) changes++;
+            }
+        ChangesSincePublish = changes;
+        PublicationText = _publication is null ? "Noch nicht veröffentlicht"
+            : $"Stand {_publication.Version} · {_publication.PublishedAt:dd.MM. HH:mm}" + (changes == 0 ? " · unverändert" : $" · {changes} Änderung{(changes == 1 ? "" : "en")} seit dem Aushang");
+    }
+
+    /// <summary>Hält den aktuellen Stand der Woche als neue Version fest, z. B. beim Aushängen oder Weitergeben.</summary>
+    [RelayCommand]
+    private async Task PublishAsync()
+    {
+        var note = Dialogs.AskText("Plan veröffentlichen", $"Stand von {Title} festhalten. Bemerkung (optional):", "", "z. B. Aushang Filiale, an Team verschickt");
+        if (note is null) return;
+        await using (var db = await dbFactory.CreateDbContextAsync())
+        {
+            var version = (await db.Publications.Where(p => p.BranchId == branch.Id && p.WeekStart == Monday).MaxAsync(p => (int?)p.Version) ?? 0) + 1;
+            var pub = new PlanPublication
+            {
+                BranchId = branch.Id, WeekStart = Monday, Version = version, PublishedAt = DateTime.Now, PublishedBy = CurrentUser.Name, Note = note.Trim(),
+                Snapshot = [.. _assignments.Select(a => new PlanSnapshotEntry(a.EmployeeId, a.Date, a.Kind, a.Start, a.End, a.BreakMinutes))],
+            };
+            db.Publications.Add(pub);
+            await db.SaveChangesAsync();
+        }
+        await LoadPublicationAsync();
+        UpdatePublicationMarks();
+        Message = $"Stand {_publication!.Version} veröffentlicht – spätere Änderungen werden im Plan markiert.";
+    }
+
+    public event Action<IReadOnlyList<PlanPublication>>? PublicationsRequested;
+
+    [RelayCommand]
+    private async Task ShowPublicationsAsync()
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var list = await db.Publications.AsNoTracking().Where(p => p.BranchId == branch.Id && p.WeekStart == Monday).OrderByDescending(p => p.Version).ToListAsync();
+        PublicationsRequested?.Invoke(list);
+    }
+
+    /// <summary>Stellt die Woche auf einen veröffentlichten Stand zurück. Ein Rückgängig stellt den jetzigen Stand wieder her.</summary>
+    /// <summary>Anzahl der Felder, in denen ein veröffentlichter Stand vom jetzigen Plan abweicht.</summary>
+    public int DiffToCurrent(PlanPublication pub)
+    {
+        var target = pub.Snapshot.ToDictionary(s => (s.EmployeeId, s.Date), s => s.ToEntry());
+        var current = _assignments.ToDictionary(a => (a.EmployeeId, a.Date), a => a.ToEntry());
+        return target.Keys.Union(current.Keys).Count(k => target.GetValueOrDefault(k, ShiftEntry.Unplanned) != current.GetValueOrDefault(k, ShiftEntry.Unplanned));
+    }
+
+    public async Task RestorePublicationAsync(PlanPublication pub)
+    {
+        var target = pub.Snapshot.ToDictionary(s => (s.EmployeeId, s.Date), s => s.ToEntry());
+        var current = _assignments.ToDictionary(a => (a.EmployeeId, a.Date), a => a.ToEntry());
+        var keys = target.Keys.Union(current.Keys);
+        var changes = keys.Select(k => new PlanChange(k.Item1, k.Item2, current.GetValueOrDefault(k, ShiftEntry.Unplanned), target.GetValueOrDefault(k, ShiftEntry.Unplanned)))
+            .Where(c => c.Before != c.After).ToList();
+        if (changes.Count == 0) { Message = "Die Woche entspricht schon diesem Stand."; return; }
+        await ApplyChangesAsync(changes, useBefore: false);
+        PushUndo(changes);
+        await LoadAsync();
+        Message = $"Stand {pub.Version} wiederhergestellt ({changes.Count} Einträge angepasst).";
     }
 
     // ------------------------------------------------------------------ Rückgängig / Wiederholen
@@ -595,6 +685,8 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
                 ? $"{members.Count} {(members.Count == 1 ? "Person" : "Personen")} · {ist.ToString("0", De)} / {soll:0} Std"
                 : $"{members.Count} {(members.Count == 1 ? "Person" : "Personen")}";
         }
+
+        UpdatePublicationMarks();
 
         // Wochen-Check
         var results = WeekChecker.Run(new WeekContext(Monday, cfg, _employeeList, _assignments, _extras, _before));
