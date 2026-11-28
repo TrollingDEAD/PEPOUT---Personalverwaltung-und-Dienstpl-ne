@@ -197,6 +197,10 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
 
     public void ClearPending() { PendingFocus = null; PendingGap = null; }
 
+    /// <summary>Wochenbericht für die aktuelle Woche.</summary>
+    public WeekReport BuildReport() =>
+        WeekReport.Build(new WeekContext(Monday, Config, _employeeList, _assignments, _extras, _before), branch.Current.Name);
+
     /// <summary>Einsatz-Assistent: wer kann diese Lücke füllen?</summary>
     public IReadOnlyList<Candidate> FindReplacements(Gap gap, int? excludeEmployeeId = null) =>
         ReplacementFinder.Find(gap, new WeekContext(Monday, Config, _employeeList, _assignments, _extras, _before), excludeEmployeeId);

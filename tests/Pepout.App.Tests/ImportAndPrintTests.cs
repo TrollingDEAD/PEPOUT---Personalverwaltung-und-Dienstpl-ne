@@ -77,6 +77,8 @@ public class ImportAndPrintTests(AppFixture app)
             plan.Monday = AppFixture.TestMonday;
             await plan.LoadAsync();
             var grid = new PlanGridView { IsPrint = true, DataContext = plan };
+            Directory.CreateDirectory(Path.Combine(TestEnvironment.DataDir, "export"));
+            PdfExport.Save(grid, Path.Combine(TestEnvironment.DataDir, "export", "aushang.pdf"), a3: true, landscape: true, "Aushang");
             var image = ImageExport.Render(grid, scale: 1);
             Assert.True(image.PixelWidth > 400 && image.PixelHeight > 200);
             return PdfExport.CollectText(grid);
@@ -105,5 +107,22 @@ public class ImportAndPrintTests(AppFixture app)
 
         // Ob eine Lücke entsteht, hängt von der Mindestbesetzung der Testdaten ab; der Weg darf jedenfalls nicht fehlschlagen
         Assert.All(raised, g => Assert.Equal(AppFixture.TestMonday, g.Date));
+    }
+
+    [Fact]
+    public async Task Week_report_is_written_as_searchable_pdf()
+    {
+        var path = Path.Combine(TestEnvironment.DataDir, "export", "bericht.pdf");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await app.RunAsync(async () =>
+        {
+            var plan = app.Get<PlanViewModel>();
+            plan.Monday = AppFixture.TestMonday;
+            await plan.LoadAsync();
+            ReportExport.Save(plan.BuildReport(), path);
+        });
+        var bytes = await File.ReadAllBytesAsync(path);
+        Assert.StartsWith("%PDF", System.Text.Encoding.Latin1.GetString(bytes, 0, 4));
+        Assert.Contains("(Wochenbericht KW 10) Tj", PdfTestHelper.PageContent(bytes));
     }
 }

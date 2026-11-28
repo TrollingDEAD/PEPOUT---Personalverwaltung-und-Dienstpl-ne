@@ -21,6 +21,19 @@ public partial class PostingView : UserControl
         catch (Exception ex) { vm.Plan.Message = "PDF konnte nicht erstellt werden: " + ex.Message; }
     }
 
+    private void Report_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PostingViewModel vm) return;
+        var dlg = new Microsoft.Win32.SaveFileDialog { Filter = "PDF (*.pdf)|*.pdf", FileName = $"Wochenbericht_{vm.Plan.WeekLabel.Replace(" ", "")}_{vm.Plan.Monday:yyyy}.pdf" };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            Services.ReportExport.Save(vm.Plan.BuildReport(), dlg.FileName);
+            vm.Plan.Message = $"Wochenbericht gespeichert: {dlg.FileName}";
+        }
+        catch (Exception ex) { vm.Plan.Message = "Wochenbericht konnte nicht erstellt werden: " + ex.Message; }
+    }
+
     private void Print_Click(object sender, RoutedEventArgs e)
     {
         if (DataContext is not PostingViewModel vm) return;

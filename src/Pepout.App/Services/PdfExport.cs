@@ -15,7 +15,19 @@ public static class PdfExport
 {
     private const double A4W = 595.28, A4H = 841.89, A3W = 841.89, A3H = 1190.55;   // Punkt (1/72 Zoll)
 
+    /// <summary>Speichert als Vektor-PDF (scharf, klein, Text durchsuchbar); fällt bei Problemen auf das Bild-PDF zurück.</summary>
     public static void Save(UIElement element, string path, bool a3, bool landscape, string title)
+    {
+        if (VectorPdf.TryBuild(element, a3, landscape, title) is { } vector)
+        {
+            File.WriteAllBytes(path, vector);
+            return;
+        }
+        SaveAsImage(element, path, a3, landscape, title);
+    }
+
+    /// <summary>Bild-PDF mit unsichtbarer Textebene: sieht exakt aus wie die Oberfläche, auch bei Verläufen und Bildern.</summary>
+    public static void SaveAsImage(UIElement element, string path, bool a3, bool landscape, string title)
     {
         var image = ImageExport.Render(element, scale: 3.1);
         var jpeg = EncodeJpeg(image);
@@ -47,12 +59,21 @@ public static class PdfExport
         return runs;
     }
 
-    private static string PdfString(string s)
+    /// <summary>Zeichen → WinAnsi-Byte (Latin-1 plus Typografie-Zeichen wie – • … €); unbekanntes wird zu „?“.</summary>
+    private static char WinAnsi(char c) => c switch
+    {
+        '–' => (char)0x96, '—' => (char)0x97, '•' => (char)0x95, '…' => (char)0x85, '€' => (char)0x80,
+        '„' => (char)0x84, '“' => (char)0x93, '”' => (char)0x94, '‚' => (char)0x82, '‘' => (char)0x91, '’' => (char)0x92,
+        >= ' ' and <= (char)0xff => c,
+        _ => '?',
+    };
+
+    internal static string PdfString(string s)
     {
         var sb = new StringBuilder("(");
         foreach (var c in s)
         {
-            var ch = c is >= ' ' and <= 'ÿ' ? c : '?';   // WinAnsi ≈ Latin-1 für Umlaute
+            var ch = WinAnsi(c);
             if (ch is '(' or ')' or '\\') sb.Append('\\');
             sb.Append(ch);
         }

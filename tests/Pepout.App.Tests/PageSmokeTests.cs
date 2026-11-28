@@ -122,6 +122,7 @@ public class PageSmokeTests(AppFixture app)
                 Child = new System.Windows.Controls.TextBlock { Text = "Dienstplan Test", FontSize = 30, Foreground = System.Windows.Media.Brushes.Black },
             };
             Pepout.App.Services.PdfExport.Save(element, System.IO.Path.Combine(dir, "t.pdf"), a3: false, landscape: true, "Test");
+            Pepout.App.Services.PdfExport.SaveAsImage(element, System.IO.Path.Combine(dir, "bild.pdf"), a3: false, landscape: true, "Test");
             Pepout.App.Services.ImageExport.SavePng(Pepout.App.Services.ImageExport.Render(element), System.IO.Path.Combine(dir, "t.png"));
             return Task.CompletedTask;
         });
@@ -130,13 +131,19 @@ public class PageSmokeTests(AppFixture app)
         Assert.True(pdf.Length > 1000);
         Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf, 0, 4));
         var text = System.Text.Encoding.Latin1.GetString(pdf);
-        Assert.Contains("/DCTDecode", text);
+        Assert.DoesNotContain("/DCTDecode", text);                       // Vektor, kein Bild
         Assert.Contains("%%EOF", text);
-        Assert.Contains("(Dienstplan Test) Tj", text);   // unsichtbare Textebene: durchsuchbar
+        var content = PdfTestHelper.PageContent(pdf);
+        Assert.Contains("(Dienstplan Test) Tj", content);                // echter Text: durchsuchbar
+        Assert.Contains("1 1 1 rg", content);                                // weiße Fläche als Vektor
+        Assert.True(pdf.Length < 20_000, "Vektor-PDF sollte klein sein");
         Assert.Contains("/MediaBox [0 0 841.89 595.28]", text);   // A4 quer
         // Kreuztabelle: der Startpunkt der xref-Tabelle stimmt
         var startxref = int.Parse(text[(text.LastIndexOf("startxref", StringComparison.Ordinal) + 10)..].Split('\n')[0]);
         Assert.Equal("xref", text.Substring(startxref, 4));
+        var imagePdf = System.Text.Encoding.Latin1.GetString(await System.IO.File.ReadAllBytesAsync(System.IO.Path.Combine(dir, "bild.pdf")));
+        Assert.Contains("/DCTDecode", imagePdf);                          // Rückfall: Bild mit Textebene
+        Assert.Contains("(Dienstplan Test) Tj", imagePdf);
         var png = await System.IO.File.ReadAllBytesAsync(System.IO.Path.Combine(dir, "t.png"));
         Assert.Equal(0x89, png[0]);
     }

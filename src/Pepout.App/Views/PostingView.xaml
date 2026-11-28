@@ -6,6 +6,7 @@
   <DockPanel Margin="20,8,20,12">
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
       <ui:Button DockPanel.Dock="Right" Content="Drucken (A3 quer)" Icon="{ui:SymbolIcon Print24}" Appearance="Primary" Click="Print_Click" />
+        <ui:Button DockPanel.Dock="Right" Content="Wochenbericht" Icon="{ui:SymbolIcon DocumentText24}" Click="Report_Click" Margin="0,0,8,0" ToolTip="Zusammenfassung der Woche für die Leitung als PDF" />
         <ui:Button DockPanel.Dock="Right" Content="PDF speichern" Icon="{ui:SymbolIcon DocumentPdf24}" Click="Pdf_Click" Margin="0,0,8,0" />
       <StackPanel Orientation="Horizontal">
         <ui:Button Icon="{ui:SymbolIcon ChevronLeft24}" Command="{Binding Plan.PrevWeekCommand}" Margin="0,0,4,0" ToolTip="Vorherige Woche" />
