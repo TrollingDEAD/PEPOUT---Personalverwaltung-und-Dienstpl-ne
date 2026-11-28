@@ -416,7 +416,12 @@
                 <TextBlock Style="{StaticResource CardNote}"
                            Text="Alle Daten liegen lokal in einer SQLite-Datei. Beim Start sichert PEPOUT sie täglich automatisch, die letzten 14 bleiben erhalten." />
                 <TextBlock Text="Datenordner" Style="{StaticResource FieldLabel}" />
-                <TextBox Text="{Binding DataPath, Mode=OneWay}" IsReadOnly="True" Margin="0,0,0,12" />
+                <TextBox Text="{Binding DataPath, Mode=OneWay}" IsReadOnly="True" Margin="0,0,0,6" />
+                <TextBlock Style="{StaticResource CardNote}" Text="{Binding FolderModeText}" Margin="0,0,0,8" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                  <ui:Button Content="Datenordner ändern …" Icon="{ui:SymbolIcon FolderArrowRight24}" Command="{Binding ChangeDataFolderCommand}" Margin="0,0,8,0" />
+                  <ui:Button Content="Zurück zu lokal" Command="{Binding ResetDataFolderCommand}" Visibility="{Binding IsSharedFolder, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
                   <ui:Button Content="Sicherung jetzt erstellen" Icon="{ui:SymbolIcon DatabaseArrowDown20}" Appearance="Primary" Command="{Binding CreateBackupCommand}" Margin="0,0,8,0" />
                   <ui:Button Content="Ordner öffnen" Icon="{ui:SymbolIcon Folder24}" Command="{Binding OpenDataFolderCommand}" />

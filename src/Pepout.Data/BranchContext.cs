@@ -41,6 +41,9 @@ public static class DbInitializer
     {
         await using var db = await factory.CreateDbContextAsync();
         await db.Database.MigrateAsync();
+        // Im gemeinsamen Ordner (Netzlaufwerk) ist der WAL-Modus unsicher: klassisches Journal verwenden.
+        if (DataPaths.IsCustomFolder && Environment.GetEnvironmentVariable("PEPOUT_DATA") is not { Length: > 0 })
+            await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=DELETE;");
         if (!await db.Branches.AnyAsync())
         {
             var branch = new Branch { Name = "Meine Filiale", Config = new BranchConfig() };

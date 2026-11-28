@@ -538,6 +538,60 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
         catch (Exception ex) { Message = "Wiederherstellen fehlgeschlagen: " + ex.Message; }
     }
 
+    public bool IsSharedFolder => DataPaths.IsCustomFolder;
+    public string FolderModeText => DataPaths.IsCustomFolder
+        ? "Die Daten liegen in einem gemeinsamen Ordner. Mehrere Rechner können PEPOUT darauf öffnen; PEPOUT zeigt, wer sonst noch geöffnet hat, und meldet Änderungen anderer Rechner."
+        : "Die Daten liegen lokal auf diesem Rechner. Für gemeinsames Planen auf mehreren Rechnern kannst du einen Ordner auf einem Netzlaufwerk wählen.";
+
+    private static void RestartApp()
+    {
+        if (Environment.ProcessPath is { } exe) Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
+        Application.Current.Shutdown();
+    }
+
+    /// <summary>Verlegt die Daten in einen anderen Ordner, z. B. auf ein Netzlaufwerk für mehrere Rechner.</summary>
+    [RelayCommand]
+    private void ChangeDataFolder()
+    {
+        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Datenordner wählen (z. B. ein Ordner auf dem Netzlaufwerk)" };
+        if (dlg.ShowDialog() != true) return;
+        var target = dlg.FolderName;
+        if (string.Equals(Path.GetFullPath(target), Path.GetFullPath(DataPaths.AppData), StringComparison.OrdinalIgnoreCase)) { Message = "Das ist schon der aktuelle Datenordner."; return; }
+
+        var targetDb = Path.Combine(target, "pepout.db");
+        var exists = File.Exists(targetDb);
+        var ask = Dialogs.Show(exists
+                ? $"Im Ordner\n{target}\nliegt schon eine PEPOUT-Datenbank. Diese verwenden?\n\nDie jetzige Datenbank bleibt unverändert im alten Ordner. PEPOUT startet danach neu."
+                : $"Die jetzige Datenbank wird nach\n{target}\nkopiert und danach dort verwendet. PEPOUT startet neu.\n\nAlle Rechner, die gemeinsam planen, wählen denselben Ordner.",
+            "Datenordner wechseln", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (ask != MessageBoxResult.Yes) return;
+        try
+        {
+            if (!exists)
+            {
+                Directory.CreateDirectory(target);
+                using var src = new SqliteConnection($"Data Source={DataPaths.Database};Pooling=False");
+                using var dst = new SqliteConnection($"Data Source={targetDb};Pooling=False");
+                src.Open(); dst.Open();
+                src.BackupDatabase(dst);
+            }
+            DataPaths.SetFolder(target);
+            RestartApp();
+        }
+        catch (Exception ex) { Message = "Datenordner wechseln fehlgeschlagen: " + ex.Message; }
+    }
+
+    [RelayCommand]
+    private void ResetDataFolder()
+    {
+        if (!DataPaths.IsCustomFolder) return;
+        var ask = Dialogs.Show($"Zurück zum lokalen Datenordner\n{DataPaths.LocalFolder}?\n\nDort liegt der letzte lokale Stand, nicht der des gemeinsamen Ordners. Vorher am besten eine Sicherung kopieren.",
+            "Datenordner", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (ask != MessageBoxResult.Yes) return;
+        DataPaths.SetFolder(null);
+        RestartApp();
+    }
+
     [RelayCommand] private void OpenDataFolder() => Open(DataPaths.AppData);
     [RelayCommand] private void OpenBackupFolder() { Directory.CreateDirectory(DataPaths.Backups); Open(DataPaths.Backups); }
     [RelayCommand] private void OpenLogFolder() { Directory.CreateDirectory(DataPaths.Logs); Open(DataPaths.Logs); }

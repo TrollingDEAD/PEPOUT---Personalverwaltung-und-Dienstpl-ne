@@ -63,7 +63,7 @@ public sealed class AppFixture : IDisposable
 
             var s = new ServiceCollection();
             s.AddLogging();
-            s.AddDbContextFactory<PepoutDbContext>(o => o.UseSqlite($"Data Source={DataPaths.Database}").AddInterceptors(new DataVersionInterceptor(), new AuditInterceptor(() => CurrentUser.Name)));
+            s.AddDbContextFactory<PepoutDbContext>(o => o.UseSqlite(DataPaths.ConnectionString).AddInterceptors(new DataVersionInterceptor(), new AuditInterceptor(() => CurrentUser.Name)));
             s.AddSingleton(UiSettings.Load());
             s.AddSingleton(StartOptions.Parse([]));
             s.AddSingleton<BranchContext>();

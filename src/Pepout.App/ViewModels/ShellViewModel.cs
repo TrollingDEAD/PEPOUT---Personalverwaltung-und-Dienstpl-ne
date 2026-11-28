@@ -132,6 +132,42 @@ public partial class ShellViewModel : ObservableObject
         _ = _branch.SwitchAsync(value.Id);
     }
 
+    // ---- Gemeinsamer Datenordner: Hinweise auf andere Rechner und Änderungen von außen
+    private Pepout.Data.SharedSession? _session;
+    private bool _externalChange;
+    [ObservableProperty] private string _noticeText = "";
+    [ObservableProperty] private bool _hasNotice;
+    [ObservableProperty] private bool _showReload;
+
+    public void AttachSession(Pepout.Data.SharedSession session)
+    {
+        _session = session;
+        session.OthersChanged += () => System.Windows.Application.Current?.Dispatcher.BeginInvoke(UpdateNotice);
+        session.ExternalChange += () => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => { _externalChange = true; UpdateNotice(); });
+    }
+
+    private void UpdateNotice()
+    {
+        var parts = new List<string>();
+        if (_externalChange) parts.Add("Die Daten wurden an einem anderen Rechner geändert.");
+        if (_session is { Others.Count: > 0 } s)
+            parts.Add("Zurzeit auch geöffnet: " + string.Join(", ", s.Others.Select(o => $"{o.User} ({o.Machine})")) + " – dieselbe Woche besser nicht gleichzeitig bearbeiten.");
+        NoticeText = string.Join("  ", parts);
+        HasNotice = parts.Count > 0;
+        ShowReload = _externalChange;
+    }
+
+    [RelayCommand]
+    private async Task ReloadDataAsync()
+    {
+        Pepout.Data.DataVersion.Bump();
+        _session?.Acknowledge();
+        _externalChange = false;
+        UpdateNotice();
+        await _branch.LoadAsync(_branch.Id);
+        if (Current is IPage page) await page.OnShownAsync();
+    }
+
     public void Navigate(string key) => Selected = Items.FirstOrDefault(i => i.Key == key) ?? Selected;
 
     private void RefreshBranches()

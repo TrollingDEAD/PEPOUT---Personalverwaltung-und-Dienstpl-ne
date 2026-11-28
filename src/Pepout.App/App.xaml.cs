@@ -13,6 +13,7 @@ namespace Pepout.App;
 public partial class App : Application
 {
     private IHost? _host;
+    private SharedSession? _session;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -28,7 +29,7 @@ public partial class App : Application
                 Path.Combine(DataPaths.Logs, "pepout-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14))
             .ConfigureServices(s =>
             {
-                s.AddDbContextFactory<PepoutDbContext>(o => o.UseSqlite($"Data Source={DataPaths.Database}").AddInterceptors(new DataVersionInterceptor(), new AuditInterceptor(() => CurrentUser.Name)));
+                s.AddDbContextFactory<PepoutDbContext>(o => o.UseSqlite(DataPaths.ConnectionString).AddInterceptors(new DataVersionInterceptor(), new AuditInterceptor(() => CurrentUser.Name)));
                 s.AddSingleton(UiSettings.Load());
                 s.AddSingleton(StartOptions.Parse(e.Args));
                 s.AddSingleton<BranchContext>();
@@ -92,7 +93,13 @@ public partial class App : Application
         }
 
         ThemeService.Apply(_host.Services.GetRequiredService<UiSettings>());
-        _host.Services.GetRequiredService<MainWindow>().Show();
+        var mainWindow = _host.Services.GetRequiredService<MainWindow>();
+        if (DataPaths.IsCustomFolder && Environment.GetEnvironmentVariable("PEPOUT_DATA") is not { Length: > 0 })
+        {
+            _session = new SharedSession(() => CurrentUser.Name);
+            _host.Services.GetRequiredService<ShellViewModel>().AttachSession(_session);
+        }
+        mainWindow.Show();
 
         if (legacy is not null)
             MessageBox.Show($"Die Datenbank einer frühen Testversion wurde nicht übernommen, sondern gesichert:\n{legacy}\n\n" +
@@ -120,6 +127,7 @@ public partial class App : Application
 
     protected override async void OnExit(ExitEventArgs e)
     {
+        _session?.Dispose();
         if (_host is not null) { await _host.StopAsync(); _host.Dispose(); }
         base.OnExit(e);
     }

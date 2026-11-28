@@ -15,7 +15,7 @@ public class UiSettings
     /// <summary>Zuletzt gewählte Filiale.</summary>
     public int? LastBranchId { get; set; }
 
-    private static string FilePath => Path.Combine(DataPaths.AppData, "ui-settings.json");
+    private static string FilePath => Path.Combine(DataPaths.SettingsFolder, "ui-settings.json");
 
     public static UiSettings Load()
     {
@@ -27,7 +27,7 @@ public class UiSettings
     {
         try
         {
-            Directory.CreateDirectory(DataPaths.AppData);
+            Directory.CreateDirectory(DataPaths.SettingsFolder);
             File.WriteAllText(FilePath, JsonSerializer.Serialize(this));
         }
         catch { /* Einstellungen sind nicht kritisch */ }
