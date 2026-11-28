@@ -1,0 +1,87 @@
+using System.IO;
+using Microsoft.EntityFrameworkCore;
+using Pepout.App.Services;
+using Pepout.App.ViewModels;
+using Pepout.App.Views;
+using Pepout.Core.Import;
+using Pepout.Core.Models;
+using Pepout.Core.Planning;
+using Pepout.Data;
+using Xunit;
+
+namespace Pepout.App.Tests;
+
+[Collection("App")]
+public class ImportAndPrintTests(AppFixture app)
+{
+    [Fact]
+    public async Task Import_writes_people_and_shifts_into_the_current_branch_and_reimport_updates()
+    {
+        var branch = app.Get<BranchContext>();
+        var import = app.Get<PlanImportService>();
+        var factory = app.Get<IDbContextFactory<PepoutDbContext>>();
+        var original = branch.Current.Id;
+        var other = await app.RunAsync(() => branch.CreateAsync("Import-Filiale"));
+        await app.RunAsync(() => branch.SwitchAsync(other.Id));
+        try
+        {
+            var monday = new DateOnly(2026, 6, 1);
+            var plan = new ImportedPlan { Sheet = "KW 23", Monday = monday };
+            var emp = new ImportedEmployee { Department = "Verkauf", FirstName = "Ida", LastName = "Probe", WeeklyHours = 30 };
+            emp.Days[0] = new ShiftEntry(AssignmentKind.Work, new TimeOnly(9, 30), new TimeOnly(18, 0), 30);
+            emp.Days[1] = new ShiftEntry(AssignmentKind.Vacation);
+            plan.Employees.Add(emp);
+
+            var first = await import.ImportAsync(plan);
+            Assert.Equal(1, first.NewEmployees);
+            Assert.Equal(2, first.Entries);
+
+            emp.Days[1] = ShiftEntry.Unplanned;   // Neuimport entfernt den Urlaubstag wieder, legt niemanden doppelt an
+            var second = await import.ImportAsync(plan);
+            Assert.Equal(0, second.NewEmployees);
+            Assert.Equal(1, second.UpdatedEmployees);
+
+            await using var db = await factory.CreateDbContextAsync();
+            var people = await db.Employees.Where(e => e.BranchId == other.Id).ToListAsync();
+            var person = Assert.Single(people);
+            Assert.Equal(30, person.WeeklyHours);
+            Assert.Single(await db.Assignments.Where(a => a.EmployeeId == person.Id).ToListAsync());
+            Assert.Equal([("Ida", "Probe")], await import.ExistingPeopleAsync());   // nur die aktuelle Filiale
+        }
+        finally
+        {
+            await app.RunAsync(() => branch.SwitchAsync(original));
+            await app.RunAsync(() => branch.DeleteAsync(other.Id));
+        }
+        Assert.Equal(original, branch.Current.Id);
+    }
+
+    [Fact]
+    public async Task Safety_backup_creates_a_readable_copy()
+    {
+        var path = SafetyBackup.Create("test");
+        Assert.NotNull(path);
+        Assert.True(File.Exists(path));
+        Assert.True(new FileInfo(path!).Length > 10_000);
+        await using var db = await app.Get<IDbContextFactory<PepoutDbContext>>().CreateDbContextAsync();
+        Assert.True(await db.Branches.AnyAsync());
+    }
+
+    [Fact]
+    public async Task Print_layout_of_the_plan_renders_to_an_image_with_text_layer()
+    {
+        await app.ClearPlanAsync();
+        var runs = await app.RunAsync(async () =>
+        {
+            var plan = app.Get<PlanViewModel>();
+            plan.Monday = AppFixture.TestMonday;
+            await plan.LoadAsync();
+            var grid = new PlanGridView { IsPrint = true, DataContext = plan };
+            var image = ImageExport.Render(grid, scale: 1);
+            Assert.True(image.PixelWidth > 400 && image.PixelHeight > 200);
+            return PdfExport.CollectText(grid);
+        });
+        Assert.NotEmpty(runs);
+        Assert.Contains(runs, r => r.Text.Contains("Anders"));   // Namen der Test-Mitarbeiter stehen im Text
+    }
+}
