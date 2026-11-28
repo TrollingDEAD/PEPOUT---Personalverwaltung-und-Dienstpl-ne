@@ -55,6 +55,7 @@ public partial class App : Application
                 s.AddSingleton<AuditViewModel>();
                 s.AddSingleton<SwapBoardViewModel>();
                 s.AddSingleton<CommandPaletteService>();
+                s.AddSingleton<NotificationService>();
                 s.AddSingleton<EvaluationViewModel>();
                 s.AddSingleton<EmployeesViewModel>();
                 s.AddSingleton<SettingsViewModel>();
@@ -95,6 +96,7 @@ public partial class App : Application
         }
 
         ThemeService.Apply(_host.Services.GetRequiredService<UiSettings>());
+        ThemeService.Watch(_host.Services.GetRequiredService<UiSettings>());
         var mainWindow = _host.Services.GetRequiredService<MainWindow>();
         if (DataPaths.IsCustomFolder && Environment.GetEnvironmentVariable("PEPOUT_DATA") is not { Length: > 0 })
         {

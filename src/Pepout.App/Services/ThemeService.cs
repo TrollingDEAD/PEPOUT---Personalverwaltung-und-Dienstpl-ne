@@ -18,6 +18,12 @@ public class UiSettings
     public bool WelcomeShown { get; set; }
     /// <summary>Ausgeblendete Bereiche im Cockpit (kpis, actions, lists, today, days, weeks).</summary>
     public List<string> HiddenCockpit { get; set; } = [];
+    /// <summary>Eingeklappte Gruppen in der Seitenleiste.</summary>
+    public List<string> CollapsedNav { get; set; } = [];
+    /// <summary>Windows-Meldungen für Fristen, offene Anträge und Lücken.</summary>
+    public bool Notifications { get; set; } = true;
+    /// <summary>Schon gemeldete Hinweise: Schlüssel → Datum, damit jeder Hinweis nur einmal pro Tag erscheint.</summary>
+    public Dictionary<string, string> NotifiedOn { get; set; } = [];
 
     private static string FilePath => Path.Combine(DataPaths.SettingsFolder, "ui-settings.json");
 
@@ -46,9 +52,25 @@ public static class ThemeService
 
     public static void Apply(UiSettings s)
     {
+        // Hoher Kontrast von Windows hat Vorrang vor Dunkel/Hell und Akzentfarbe.
+        if (System.Windows.SystemParameters.HighContrast)
+        {
+            ApplicationThemeManager.Apply(ApplicationTheme.HighContrast, WindowBackdropType.None, updateAccent: false);
+            return;
+        }
         var theme = s.IsDark ? ApplicationTheme.Dark : ApplicationTheme.Light;
         // Erst Akzent, dann Theme (ohne Akzent-Neuberechnung), sonst bleiben manche Styles auf der alten Farbe.
         ApplicationAccentColorManager.Apply((Color)ColorConverter.ConvertFromString(s.Accent), theme);
         ApplicationThemeManager.Apply(theme, WindowBackdropType.Mica, updateAccent: false);
+    }
+
+    /// <summary>Reagiert, wenn Windows „Hoher Kontrast“ zur Laufzeit ein- oder ausschaltet.</summary>
+    public static void Watch(UiSettings s)
+    {
+        System.Windows.SystemParameters.StaticPropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(System.Windows.SystemParameters.HighContrast))
+                System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => Apply(s));
+        };
     }
 }

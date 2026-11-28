@@ -55,10 +55,12 @@ public partial class DashboardViewModel : ObservableObject, IPage
     private readonly PlanViewModel _plan;
     private readonly DayViewModel _day;
     private readonly UiSettings _ui;
+    private readonly NotificationService _notifier;
 
     public DashboardViewModel(WeekRepository weeks, IDbContextFactory<PepoutDbContext> dbFactory, BranchContext branch,
-        ImportWorkflow import, PlanViewModel plan, DayViewModel day, UiSettings ui)
+        ImportWorkflow import, PlanViewModel plan, DayViewModel day, UiSettings ui, NotificationService notifier)
     {
+        _notifier = notifier;
         _weeks = weeks; _dbFactory = dbFactory; _branch = branch; _import = import; _plan = plan; _day = day; _ui = ui;
     }
 
@@ -382,6 +384,7 @@ public partial class DashboardViewModel : ObservableObject, IPage
         }
 
         AllGood = Actions.Count == 0;
+        _notifier.Notify(Actions.Where(a => a.Accent == Palette.Error || a.Accent == Palette.Warn));
 
         // ---- Listen unten
         Accounts.Clear();

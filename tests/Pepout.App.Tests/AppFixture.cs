@@ -89,6 +89,7 @@ public sealed class AppFixture : IDisposable
             s.AddSingleton<AuditViewModel>();
             s.AddSingleton<SwapBoardViewModel>();
             s.AddSingleton<CommandPaletteService>();
+            s.AddSingleton<NotificationService>();
             s.AddSingleton<EvaluationViewModel>();
             s.AddSingleton<EmployeesViewModel>();
             s.AddSingleton<SettingsViewModel>();

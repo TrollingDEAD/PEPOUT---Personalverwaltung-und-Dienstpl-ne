@@ -593,6 +593,13 @@ public partial class SettingsViewModel(BranchContext branch, IDbContextFactory<P
         RestartApp();
     }
 
+    /// <summary>Windows-Meldungen für Fristen, offene Anträge und Lücken (pro Rechner).</summary>
+    public bool NotificationsEnabled
+    {
+        get => ui.Notifications;
+        set { ui.Notifications = value; ui.Save(); OnPropertyChanged(); }
+    }
+
     // ---- Beispieldaten
     [ObservableProperty, NotifyPropertyChangedFor(nameof(NoDemo))] private bool _hasDemo;
     public bool NoDemo => !HasDemo;

@@ -367,6 +367,7 @@
                   <RadioButton Style="{StaticResource PillRadio}" GroupName="Theme" Content="Dunkel" IsChecked="{Binding ThemeIndex, Converter={StaticResource IntEquals}, ConverterParameter=0}" />
                   <RadioButton Style="{StaticResource PillRadio}" GroupName="Theme" Content="Hell" IsChecked="{Binding ThemeIndex, Converter={StaticResource IntEquals}, ConverterParameter=1}" />
                 </StackPanel>
+                <CheckBox Content="Windows-Meldungen bei wichtigen Hinweisen (Fristen, offene Anträge, Lücken)" IsChecked="{Binding NotificationsEnabled}" Margin="0,0,0,12" />
                 <TextBlock Text="Akzentfarbe" Style="{StaticResource FieldLabel}" />
                 <ItemsControl ItemsSource="{Binding Accents}">
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>

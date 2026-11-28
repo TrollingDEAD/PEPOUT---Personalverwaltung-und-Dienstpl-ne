@@ -104,11 +104,23 @@
           </ListBox.ItemContainerStyle>
           <ListBox.GroupStyle>
             <GroupStyle>
-              <GroupStyle.HeaderTemplate>
-                <DataTemplate>
-                  <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold" Opacity="0.55" Margin="10,10,0,3" />
-                </DataTemplate>
-              </GroupStyle.HeaderTemplate>
+              <GroupStyle.ContainerStyle>
+                <Style TargetType="GroupItem">
+                  <Setter Property="Template">
+                    <Setter.Value>
+                      <ControlTemplate TargetType="GroupItem">
+                        <!-- Gruppen lassen sich einklappen; der Zustand bleibt pro Rechner erhalten -->
+                        <Expander Tag="NavGroup" IsExpanded="True" Padding="0" BorderThickness="0" Background="Transparent" Margin="0,4,0,0">
+                          <Expander.Header>
+                            <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold" Opacity="0.6" />
+                          </Expander.Header>
+                          <ItemsPresenter />
+                        </Expander>
+                      </ControlTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </Style>
+              </GroupStyle.ContainerStyle>
             </GroupStyle>
           </ListBox.GroupStyle>
           <ListBox.ItemTemplate>

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -14,14 +15,38 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private readonly CommandPaletteService _palette;
 
-    public MainWindow(ShellViewModel vm, UiSettings ui, CommandPaletteService palette)
+    public MainWindow(ShellViewModel vm, UiSettings ui, CommandPaletteService palette, NotificationService notifications)
     {
         _ui = ui;
         _palette = palette;
+        notifications.Attach(this);
+        notifications.UserIsLooking = () => IsActive && WindowState != WindowState.Minimized && vm.Current is DashboardViewModel;
+        notifications.OnClick = () =>
+        {
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Activate();
+            vm.Navigate("dashboard");
+        };
         InitializeComponent();
         DataContext = vm;
         Loaded += async (_, _) => await vm.StartCommand.ExecuteAsync(null);
         PreviewKeyDown += OnShortcut;
+
+        // Einklappbare Gruppen der Seitenleiste: Zustand merken und beim Aufbau wiederherstellen
+        EventManager.RegisterClassHandler(typeof(System.Windows.Controls.Expander), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) =>
+        {
+            if (s is System.Windows.Controls.Expander { Tag: "NavGroup", DataContext: CollectionViewGroup g } ex && g.Name is string name)
+                ex.IsExpanded = !_ui.CollapsedNav.Contains(name);
+        }));
+        AddHandler(System.Windows.Controls.Expander.CollapsedEvent, new RoutedEventHandler((s, e) => NavGroupChanged(e, collapsed: true)));
+        AddHandler(System.Windows.Controls.Expander.ExpandedEvent, new RoutedEventHandler((s, e) => NavGroupChanged(e, collapsed: false)));
+    }
+
+    private void NavGroupChanged(RoutedEventArgs e, bool collapsed)
+    {
+        if (e.OriginalSource is not System.Windows.Controls.Expander { Tag: "NavGroup", DataContext: CollectionViewGroup g } || g.Name is not string name) return;
+        if (collapsed) { if (!_ui.CollapsedNav.Contains(name)) _ui.CollapsedNav.Add(name); } else _ui.CollapsedNav.Remove(name);
+        _ui.Save();
     }
 
     private static readonly string[] NavKeys = ["dashboard", "plan", "day", "person", "time", "vacation", "evaluation", "employees", "rules"];

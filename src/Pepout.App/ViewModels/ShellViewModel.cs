@@ -85,6 +85,7 @@ public partial class ShellViewModel : ObservableObject
         Items = [.. all.Where(i => CurrentUser.CanOpen(i.Key))];
 
         dashboard.NavigateRequested += Navigate;
+        _dashboard = dashboard;
         employees.ShowInPlanRequested += name => { plan.Filter = name; Navigate("plan"); };
         person.OpenPlanRequested += () => Navigate("plan");
         day.OpenPlanRequested += date => { plan.Monday = Pepout.Core.Planning.WeekMath.MondayOf(date); Navigate("plan"); };
@@ -169,6 +170,18 @@ public partial class ShellViewModel : ObservableObject
         if (Current is IPage page) await page.OnShownAsync();
     }
 
+    private System.Windows.Threading.DispatcherTimer? _refresh;
+    private DashboardViewModel? _dashboard;
+
+    /// <summary>Alle 30 Minuten das Cockpit neu berechnen, damit neue Hinweise als Windows-Meldung erscheinen, auch wenn die App im Hintergrund läuft.</summary>
+    private void StartBackgroundCheck()
+    {
+        if (_refresh is not null || _dashboard is null) return;
+        _refresh = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
+        _refresh.Tick += async (_, _) => { try { await _dashboard.LoadAsync(); } catch { /* beim nächsten Mal wieder */ } };
+        _refresh.Start();
+    }
+
     public void Navigate(string key) => Selected = Items.FirstOrDefault(i => i.Key == key) ?? Selected;
 
     private void RefreshBranches()
@@ -190,6 +203,7 @@ public partial class ShellViewModel : ObservableObject
         if (_start.Mode is { } mode) { _vacation.ViewMode = mode; _person.Mode = mode; }
         if (_start.Date is { } sd) _vacation.Month = new DateOnly(sd.Year, sd.Month, 1);
         Selected = Items.FirstOrDefault(i => i.Key == _start.Page) ?? Items[0];
+        StartBackgroundCheck();
         AvailableUpdate = await _updates.CheckAsync();
     }
 
