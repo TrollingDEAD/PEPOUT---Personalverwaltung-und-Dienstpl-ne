@@ -38,6 +38,7 @@ public partial class ShellViewModel : ObservableObject
     private readonly UpdateService _updates;
     private readonly SkillsViewModel _skills;
     private readonly RulesViewModel _rules;
+    private readonly PersonPlanViewModel _person;
     private bool _syncing;
 
     public ShellViewModel(BranchContext branch, UiSettings ui, StartOptions start, UpdateService updates, ImportWorkflow import,
@@ -54,6 +55,7 @@ public partial class ShellViewModel : ObservableObject
         _settings = settings;
         _skills = skills;
         _rules = rules;
+        _person = person;
         _ui = ui;
         _updates = updates;
         Plan = plan;
@@ -144,7 +146,7 @@ public partial class ShellViewModel : ObservableObject
         RefreshBranches();
         if (_start.Date is { } d) { Plan.Monday = Pepout.Core.Planning.WeekMath.MondayOf(d); _day.Day = d.ToDateTime(TimeOnly.MinValue); }
         if (_start.Tab is { } tab) { _evaluation.Tab = tab; _vacation.Tab = tab; _employeesVm.Tab = tab; _settings.Tab = tab; _skills.Tab = tab; _rules.Tab = tab; }
-        if (_start.Mode is { } mode) _vacation.ViewMode = mode;
+        if (_start.Mode is { } mode) { _vacation.ViewMode = mode; _person.Mode = mode; }
         if (_start.Date is { } sd) _vacation.Month = new DateOnly(sd.Year, sd.Month, 1);
         Selected = Items.FirstOrDefault(i => i.Key == _start.Page) ?? Items[0];
         AvailableUpdate = await _updates.CheckAsync();

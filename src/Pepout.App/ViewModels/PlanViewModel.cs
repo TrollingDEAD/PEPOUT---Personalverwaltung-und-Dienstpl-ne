@@ -297,6 +297,28 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
         Message = message;
     }
 
+    /// <summary>Mögliche Tauschpartner für den Dienst einer Person an einem Tag, mit Regelprüfung.</summary>
+    public IReadOnlyList<SwapOption> SwapOptions(DayCell cell) =>
+        ShiftSwapper.Options(new WeekContext(Monday, Config, _employeeList, _assignments, _extras, _before), cell.Row.Employee!.Id, cell.Date);
+
+    /// <summary>Tauscht den Dienst der Zelle mit der gewählten Person am selben Tag.</summary>
+    public async Task SwapAsync(DayCell cell, SwapOption option)
+    {
+        var me = cell.Row.Employee!.Id;
+        var date = cell.Date;
+        var mine = cell.Entry;
+        var theirs = option.OtherEntry;
+        var changes = new List<PlanChange>
+        {
+            new(me, date, mine, theirs),
+            new(option.Other.Id, date, theirs, mine),
+        };
+        await ApplyChangesAsync(changes, useBefore: false);
+        PushUndo(changes);
+        await LoadAsync();
+        Message = $"Dienst getauscht: {cell.Row.Title} ↔ {option.Other.DisplayName} am {date:dd.MM.}";
+    }
+
     /// <summary>Kopiert den Eintrag einer Zelle in die folgenden Tage (bis einschließlich <paramref name="lastDay"/>, 0 = Montag).</summary>
     public async Task FillRightAsync(DayCell cell, int lastDay)
     {

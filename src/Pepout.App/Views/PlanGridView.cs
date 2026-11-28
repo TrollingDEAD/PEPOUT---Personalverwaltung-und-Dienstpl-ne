@@ -354,6 +354,16 @@ public class PlanGridView : UserControl
             return item;
         }
         var filled = cell.Entry.Kind != Pepout.Core.Models.AssignmentKind.Unplanned;
+        var working = cell.Entry.HasTimes;
+        var swap = new MenuItem { Header = "Dienst tauschen …", IsEnabled = working };
+        swap.Click += (_, _) =>
+        {
+            if (_vm is null) return;
+            var options = _vm.SwapOptions(cell);
+            new SwapWindow(cell.Row.Title, cell.Date, cell.Entry, options, o => _vm.SwapAsync(cell, o)) { Owner = Window.GetWindow(this) }.ShowDialog();
+        };
+        menu.Items.Add(swap);
+        menu.Items.Add(new Separator());
         if (day < 4) menu.Items.Add(Item("Bis Freitag ausfüllen", () => _vm!.FillRightAsync(cell, 4), filled));
         if (day < 6) menu.Items.Add(Item("Bis Sonntag ausfüllen", () => _vm!.FillRightAsync(cell, 6), filled));
         menu.Items.Add(new Separator());

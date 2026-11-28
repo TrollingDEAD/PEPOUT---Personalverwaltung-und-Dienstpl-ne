@@ -20,6 +20,8 @@ public class PersonDay(DateOnly date, ShiftEntry entry, Brush background, bool i
     public string Hours => Entry.HasTimes ? Entry.NetHours.ToString("0.0", CultureInfo.GetCultureInfo("de-DE")) + " h" : "";
 }
 
+public record YearMonthRow(string Month, int WorkDays, string Hours, int Vacation, int Sick, int Other, int Sundays, int Holidays, bool IsTotal = false);
+
 public class PersonWeek(DateOnly monday, PersonDay[] days, string sumText, string deltaText, Brush deltaBrush)
 {
     public DateOnly Monday { get; } = monday;
@@ -40,6 +42,63 @@ public partial class PersonPlanViewModel(WeekRepository weeks, BranchContext bra
     [ObservableProperty] private DateOnly _from = WeekMath.MondayOf(DateOnly.FromDateTime(DateTime.Today));
     [ObservableProperty] private int _weekCount = 6;
     [ObservableProperty] private string _title = "";
+    [ObservableProperty] private string _message = "";
+
+    // ---- Jahresübersicht
+    [ObservableProperty] private int _mode;               // 0 Plan, 1 Jahr
+    [ObservableProperty] private int _year = DateTime.Today.Year;
+    public ObservableCollection<YearMonthRow> YearRows { get; } = [];
+    public ObservableCollection<StatChip> YearStats { get; } = [];
+
+    partial void OnModeChanged(int value) { if (value == 1) _ = LoadYearAsync(); }
+    partial void OnYearChanged(int value) { if (Mode == 1) _ = LoadYearAsync(); }
+    [RelayCommand] private void SetMode(string mode) => Mode = int.Parse(mode);
+    [RelayCommand] private void PrevYear() => Year--;
+    [RelayCommand] private void NextYear() => Year++;
+
+    private async Task LoadYearAsync()
+    {
+        YearRows.Clear();
+        YearStats.Clear();
+        if (SelectedEmployee is null) return;
+        var emp = SelectedEmployee;
+        var cfg = branch.Config;
+        var from = new DateOnly(Year, 1, 1);
+        var to = new DateOnly(Year, 12, 31);
+        var mine = (await weeks.LoadRangeActualAsync(branch.Id, from, to)).Where(a => a.EmployeeId == emp.Id).ToList();
+        var holidays = HolidayCalendar.For(Year, cfg.State);
+
+        double totalHours = 0;
+        int tWork = 0, tVac = 0, tSick = 0, tOther = 0, tSun = 0, tHol = 0;
+        for (var m = 1; m <= 12; m++)
+        {
+            var inMonth = mine.Where(a => a.Date.Month == m).ToList();
+            var work = inMonth.Where(a => a.IsWork).ToList();
+            var hours = work.Sum(a => a.ToEntry().NetHours);
+            var vac = inMonth.Count(a => a.Kind == AssignmentKind.Vacation);
+            var sick = inMonth.Count(a => a.Kind == AssignmentKind.Sick);
+            var other = inMonth.Count(a => a.Kind is AssignmentKind.School or AssignmentKind.Seminar);
+            var sun = work.Count(a => a.Date.DayOfWeek == DayOfWeek.Sunday);
+            var hol = work.Count(a => holidays.ContainsKey(a.Date));
+            YearRows.Add(new YearMonthRow(De.DateTimeFormat.GetMonthName(m), work.Count, hours == 0 ? "" : hours.ToString("0.0", De), vac, sick, other, sun, hol));
+            totalHours += hours; tWork += work.Count; tVac += vac; tSick += sick; tOther += other; tSun += sun; tHol += hol;
+        }
+        YearRows.Add(new YearMonthRow("Gesamt", tWork, totalHours.ToString("0.0", De), tVac, tSick, tOther, tSun, tHol, IsTotal: true));
+
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var account = HourAccounts.Compute([emp], mine, today, cfg).FirstOrDefault();
+        var sundays = Enumerable.Range(0, 366).Select(i => from.AddDays(i)).TakeWhile(d => d.Year == Year).Count(d => d.DayOfWeek == DayOfWeek.Sunday);
+        var freeSundays = sundays - tSun;
+        var rest = emp.VacationDays - tVac;
+
+        YearStats.Add(new StatChip("Urlaub", $"{tVac} von {emp.VacationDays} Tagen", rest < 0 ? Palette.Error : rest <= 3 ? Palette.Warn : Palette.Ok));
+        YearStats.Add(new StatChip("Krank", $"{tSick} Tage", tSick > 20 ? Palette.Warn : Palette.Mid));
+        YearStats.Add(new StatChip("Freie Sonntage", $"{freeSundays} von {sundays}", freeSundays >= cfg.MinFreeSundays ? Palette.Ok : Palette.Error));
+        if (account is not null)
+            YearStats.Add(new StatChip("Stundenkonto", $"{(account.Balance > 0 ? "+" : "")}{account.Balance.ToString("0.0", De)} Std",
+                account.Level == AccountLevel.Alert ? Palette.Error : account.Level == AccountLevel.Warning ? Palette.Warn : Palette.Ok));
+        YearStats.Add(new StatChip("Gearbeitet", $"{totalHours.ToString("0", De)} Std", Palette.Mid));
+    }
 
     public ObservableCollection<Employee> Employees { get; } = [];
     public ObservableCollection<PersonWeek> Weeks { get; } = [];
@@ -48,7 +107,11 @@ public partial class PersonPlanViewModel(WeekRepository weeks, BranchContext bra
     public BranchConfig Config => branch.Config;
     public event Action? Rebuilt;
 
-    partial void OnSelectedEmployeeChanged(Employee? value) => _ = LoadPlanAsync();
+    partial void OnSelectedEmployeeChanged(Employee? value)
+    {
+        _ = LoadPlanAsync();
+        if (Mode == 1) _ = LoadYearAsync();
+    }
     partial void OnFromChanged(DateOnly value) => _ = LoadPlanAsync();
     partial void OnWeekCountChanged(int value) => _ = LoadPlanAsync();
 
@@ -71,12 +134,35 @@ public partial class PersonPlanViewModel(WeekRepository weeks, BranchContext bra
 
     public event Action? OpenPlanRequested;
 
+    private System.Windows.UIElement ExportElement() => Mode == 1 ? Views.PersonPlanPrint.BuildYear(this) : Views.PersonPlanPrint.Build(this);
+
+    /// <summary>Speichert den angezeigten Zeitraum als Bild (PNG), z. B. zum Verschicken.</summary>
+    [RelayCommand]
+    private void SaveImage()
+    {
+        if (SelectedEmployee is null || (Mode == 0 && Weeks.Count == 0)) return;
+        var name = string.Concat(SelectedEmployee.DisplayName.Where(char.IsLetterOrDigit));
+        var dlg = new Microsoft.Win32.SaveFileDialog { Filter = "Bild (*.png)|*.png", FileName = $"Dienstplan_{name}_KW{WeekMath.IsoWeek(From)}.png" };
+        if (dlg.ShowDialog() != true) return;
+        Services.ImageExport.SavePng(Services.ImageExport.Render(ExportElement()), dlg.FileName);
+        Message = "Bild gespeichert.";
+    }
+
+    /// <summary>Legt den Plan als Bild in die Zwischenablage, damit er direkt in Chat oder Mail eingefügt werden kann.</summary>
+    [RelayCommand]
+    private void CopyImage()
+    {
+        if (SelectedEmployee is null || (Mode == 0 && Weeks.Count == 0)) return;
+        System.Windows.Clipboard.SetImage(Services.ImageExport.Render(ExportElement()));
+        Message = "Bild liegt in der Zwischenablage – jetzt in Chat oder Mail einfügen.";
+    }
+
     /// <summary>Druckt den angezeigten Zeitraum auf A4 quer, z. B. für ein Mitarbeitergespräch.</summary>
     [RelayCommand]
     private void Print()
     {
-        if (SelectedEmployee is null || Weeks.Count == 0) return;
-        printer.Print(() => Views.PersonPlanPrint.Build(this), $"Einzelplan {SelectedEmployee.DisplayName}",
+        if (SelectedEmployee is null || (Mode == 0 && Weeks.Count == 0)) return;
+        printer.Print(ExportElement, $"Einzelplan {SelectedEmployee.DisplayName}",
             System.Printing.PageMediaSizeName.ISOA4, System.Printing.PageOrientation.Landscape);
     }
 

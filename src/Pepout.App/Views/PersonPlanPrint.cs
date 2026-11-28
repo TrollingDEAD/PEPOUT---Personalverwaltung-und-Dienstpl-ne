@@ -87,6 +87,35 @@ public static class PersonPlanPrint
         return root;
     }
 
+    /// <summary>Druckfassung der Jahresübersicht einer Person.</summary>
+    public static UIElement BuildYear(PersonPlanViewModel vm)
+    {
+        var root = new StackPanel { Width = 1000, Background = Brushes.White };
+        root.Children.Add(T(vm.SelectedEmployee?.DisplayName ?? "Jahresübersicht", 26, bold: true, h: HorizontalAlignment.Left));
+        root.Children.Add(new TextBlock { Text = $"Jahresübersicht {vm.Year}", FontSize = 14, Foreground = Brushes.Black, Opacity = 0.7, Margin = new Thickness(0, 2, 0, 12) });
+
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
+        for (var i = 0; i < 7; i++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var heads = new[] { "Monat", "Arbeitstage", "Stunden", "Urlaub", "Krank", "Schule/Seminar", "Sonntage", "Feiertage" };
+        g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
+        for (var c = 0; c < heads.Length; c++) Place(g, Box(T(heads[c], 12, true), Head), 0, c);
+
+        var r = 1;
+        foreach (var row in vm.YearRows)
+        {
+            g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
+            var values = new[] { row.Month, row.WorkDays.ToString(), row.Hours, row.Vacation.ToString(), row.Sick.ToString(), row.Other.ToString(), row.Sundays.ToString(), row.Holidays.ToString() };
+            for (var c = 0; c < values.Length; c++)
+                Place(g, Box(T(values[c], 12, row.IsTotal), row.IsTotal ? Shade : Brushes.White), r, c);
+            r++;
+        }
+        root.Children.Add(g);
+        root.Children.Add(new TextBlock { Text = string.Join("   ·   ", vm.YearStats.Select(s => $"{s.Label}: {s.Value}")), FontSize = 12, Foreground = Brushes.Black, Margin = new Thickness(0, 12, 0, 0) });
+        root.Children.Add(new TextBlock { Text = $"Erstellt am {DateTime.Today:dd.MM.yyyy} mit PEPOUT", FontSize = 9.5, Foreground = Brushes.Black, Opacity = 0.5, Margin = new Thickness(0, 4, 0, 0) });
+        return root;
+    }
+
     private static void Place(Grid g, UIElement e, int row, int col)
     {
         Grid.SetRow(e, row); Grid.SetColumn(e, col);
