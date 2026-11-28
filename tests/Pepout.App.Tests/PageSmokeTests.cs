@@ -132,6 +132,7 @@ public class PageSmokeTests(AppFixture app)
         var text = System.Text.Encoding.Latin1.GetString(pdf);
         Assert.Contains("/DCTDecode", text);
         Assert.Contains("%%EOF", text);
+        Assert.Contains("(Dienstplan Test) Tj", text);   // unsichtbare Textebene: durchsuchbar
         Assert.Contains("/MediaBox [0 0 841.89 595.28]", text);   // A4 quer
         // Kreuztabelle: der Startpunkt der xref-Tabelle stimmt
         var startxref = int.Parse(text[(text.LastIndexOf("startxref", StringComparison.Ordinal) + 10)..].Split('\n')[0]);

@@ -8,9 +8,12 @@ namespace Pepout.App.Services;
 /// <summary>Rendert ein Element als Bild, z. B. zum Weitergeben des Einzelplans per Messenger.</summary>
 public static class ImageExport
 {
+    /// <summary>Weißer Rand um das Element (geräteunabhängige Pixel).</summary>
+    public const double Padding = 24;
+
     public static BitmapSource Render(UIElement element, double scale = 2)
     {
-        var host = new System.Windows.Controls.Border { Background = Brushes.White, Padding = new Thickness(24), Child = element };
+        var host = new System.Windows.Controls.Border { Background = Brushes.White, Padding = new Thickness(Padding), Child = element };
         host.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         host.Arrange(new Rect(host.DesiredSize));
         host.UpdateLayout();
