@@ -391,24 +391,53 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
         await LoadAsync();
     }
 
+    /// <summary>Planungsvorschläge sind berechnet: die Ansicht zeigt sie zum Vergleichen und Übernehmen.</summary>
+    public event Action<IReadOnlyList<AutoPlanVariant>, IReadOnlyDictionary<int, string>, string>? AutoPlanProposed;
+
     /// <summary>
-    /// Füllt leere Felder automatisch: Standardwoche (A/B nach Kalenderwoche), danach Lücken in Besetzung, Kasse, Abschluss und eigenen Regeln.
+    /// Berechnet drei Planungsvarianten für leere Felder: Standardwoche (A/B nach Kalenderwoche), danach Lücken in Besetzung, Kasse, Abschluss und eigenen Regeln.
     /// Beachtet Wünsche, Personenregeln und Arbeitszeitrecht; vorhandene Einträge bleiben unverändert.
     /// </summary>
+    public async Task<(IReadOnlyList<AutoPlanVariant> Variants, string Variant)> ComputeAutoPlanAsync()
+    {
+        var variant = WeekMath.IsoWeek(Monday) % 2 == 1 ? "A" : "B";
+        List<(int EmployeeId, int Day, ShiftEntry Entry)> standard;
+        await using (var db = await dbFactory.CreateDbContextAsync())
+        {
+            var ids = _employeeList.Select(e => e.Id).ToList();
+            standard = (await db.StandardWeek.AsNoTracking().Where(s => s.Variant == variant && ids.Contains(s.EmployeeId)).ToListAsync())
+                .Where(s => s.Kind != AssignmentKind.Unplanned).Select(s => (s.EmployeeId, s.Day, s.ToEntry())).ToList();
+        }
+        var ctx = new WeekContext(Monday, Config, [.. _employeeList], [.. _assignments], _extras, [.. _before]);
+        var variants = await Task.Run(() => AutoPlanner.Variants(ctx, standard));
+        return (variants, variant);
+    }
+
     [RelayCommand]
     private async Task AutoFillAsync()
     {
-        var variant = WeekMath.IsoWeek(Monday) % 2 == 1 ? "A" : "B";
-        AutoPlanResult result;
+        try
+        {
+            var (variants, variant) = await ComputeAutoPlanAsync();
+            if (variants.All(v => v.Result.Changes.Count == 0))
+            {
+                var open = variants.Max(v => v.Result.Open.Count);
+                Message = "Automatik: nichts einzutragen" + (open > 0 ? $", {open} Lücken bleiben offen." : " – alles ist belegt.");
+                return;
+            }
+            AutoPlanProposed?.Invoke(variants, _employeeList.ToDictionary(e => e.Id, e => e.DisplayName), variant);
+        }
+        catch (Exception ex) { Message = "Automatik fehlgeschlagen: " + ex.Message; }
+    }
+
+    /// <summary>Trägt die Einträge einer gewählten Variante ein. Ein Rückgängig nimmt alle wieder heraus.</summary>
+    public async Task ApplyAutoPlanAsync(AutoPlanVariant variant, string standardVariant)
+    {
+        var result = variant.Result;
         await _gate.WaitAsync();
         try
         {
             await using var db = await dbFactory.CreateDbContextAsync();
-            var ids = _employeeList.Select(e => e.Id).ToList();
-            var standard = (await db.StandardWeek.AsNoTracking().Where(s => s.Variant == variant && ids.Contains(s.EmployeeId)).ToListAsync())
-                .Where(s => s.Kind != AssignmentKind.Unplanned).Select(s => (s.EmployeeId, s.Day, s.ToEntry())).ToList();
-            result = AutoPlanner.Fill(new WeekContext(Monday, Config, _employeeList, _assignments, _extras, _before), standard);
-
             foreach (var c in result.Changes)
             {
                 var a = new ShiftAssignment { EmployeeId = c.EmployeeId, Date = c.Date };
@@ -425,23 +454,11 @@ public partial class PlanViewModel(IDbContextFactory<PepoutDbContext> dbFactory,
         finally { _gate.Release(); }
 
         PushUndo([.. result.Changes.Select(c => new PlanChange(c.EmployeeId, c.Date, ShiftEntry.Unplanned, c.Entry))]);
-        Message = result.Changes.Count == 0
-            ? "Automatik: nichts einzutragen" + (result.Open.Count > 0 ? $", {result.Open.Count} Lücken bleiben offen." : " – alles ist belegt.")
-            : $"Automatisch gefüllt: {result.FromStandard} aus Standardwoche {variant}, {result.FromGaps} Lücken geschlossen"
-              + (result.Skipped.Count > 0 ? $", {result.Skipped.Count} wegen Wünschen/Regeln übersprungen" : "")
-              + (result.Open.Count > 0 ? $", {result.Open.Count} Lücken offen." : ".");
+        Message = $"„{variant.Name}“ übernommen: {result.FromStandard} aus Standardwoche {standardVariant}, {result.FromGaps} Lücken geschlossen"
+                  + (result.Skipped.Count > 0 ? $", {result.Skipped.Count} wegen Wünschen/Regeln übersprungen" : "")
+                  + (result.Open.Count > 0 ? $", {result.Open.Count} Lücken offen." : ".");
         await LoadAsync();
-
-        if (result.Skipped.Count + result.Open.Count > 0)
-        {
-            var lines = new List<string>();
-            if (result.Skipped.Count > 0) lines.Add("Nicht übernommen (Wünsche/Regeln):\n  " + string.Join("\n  ", result.Skipped.Take(12)) + (result.Skipped.Count > 12 ? "\n  …" : ""));
-            if (result.Open.Count > 0) lines.Add("Weiter offen (niemand passend gefunden):\n  " + string.Join("\n  ", result.Open.Take(12)) + (result.Open.Count > 12 ? "\n  …" : ""));
-            Dialogs.Show(string.Join("\n\n", lines) + "\n\nMit Strg+Z nimmst du alle automatischen Einträge wieder heraus.",
-                "Automatisch füllen", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-        }
     }
-
     /// <summary>Übernimmt die Vorwoche in alle noch leeren Felder dieser Woche.</summary>
     [RelayCommand]
     private async Task CopyPreviousWeekAsync()

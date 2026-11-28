@@ -67,7 +67,12 @@ public class WorkflowTests(AppFixture app)
     {
         var plan = await FreshPlanAsync();
 
-        await app.RunAsync(() => plan.AutoFillCommand.ExecuteAsync(null));
+        await app.RunAsync(async () =>
+        {
+            var (variants, standard) = await plan.ComputeAutoPlanAsync();
+            Assert.Equal(3, variants.Count);
+            await plan.ApplyAutoPlanAsync(variants[0], standard);
+        });
         var filled = await app.AssignmentsAsync(Monday, Monday.AddDays(6));
         Assert.NotEmpty(filled);
 

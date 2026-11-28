@@ -44,7 +44,7 @@
                    ToolTip="Kopiert die Vorwoche in alle noch leeren Felder dieser Woche." />
         <ui:Button x:Name="StandardButton" Content="Standardwoche" Icon="{ui:SymbolIcon CalendarTemplate24}" Click="Standard_Click" Margin="0,0,8,0"
                    ToolTip="Füllt leere Felder mit Standardwoche A, B oder automatisch (ungerade KW = A)." />
-        <ui:Button Content="Automatisch füllen" Icon="{ui:SymbolIcon Sparkle24}" Appearance="Primary" Command="{Binding AutoFillCommand}" Margin="0,0,8,0"
+        <ui:Button Content="Automatisch füllen …" Icon="{ui:SymbolIcon Sparkle24}" Appearance="Primary" Command="{Binding AutoFillCommand}" Margin="0,0,8,0"
                    ToolTip="Füllt leere Felder: erst aus der Standardwoche, dann Lücken (Besetzung, Kasse, Abschluss, eigene Regeln). Beachtet Wünsche, Personenregeln und Arbeitszeitrecht. Vorhandenes bleibt unverändert." />
         <ui:Button Icon="{ui:SymbolIcon ArrowUndo24}" Command="{Binding UndoCommand}" Margin="0,0,4,0" ToolTip="Rückgängig (Strg+Z)"
                    IsEnabled="{Binding CanUndo}" />

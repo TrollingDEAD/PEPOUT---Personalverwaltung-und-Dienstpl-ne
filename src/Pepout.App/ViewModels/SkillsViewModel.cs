@@ -9,8 +9,10 @@ using Pepout.Data;
 
 namespace Pepout.App.ViewModels;
 
-public class SkillRow(Employee employee, string department, int sectionIndex, Dictionary<int, bool> has)
+public class SkillRow(Employee employee, string department, int sectionIndex, Dictionary<int, bool> has, Dictionary<int, DateOnly> expiry)
 {
+    /// <summary>Ablaufdatum je Fähigkeit (nur wenn befristet).</summary>
+    public Dictionary<int, DateOnly> Expiry { get; } = expiry;
     public Employee Employee { get; } = employee;
     public string Department { get; } = department;
     public int SectionIndex { get; } = sectionIndex;
@@ -54,8 +56,9 @@ public partial class SkillsViewModel(IDbContextFactory<PepoutDbContext> dbFactor
                 .Where(e => e.BranchId == branch.Id && e.IsActive).ToListAsync())
             .OrderBy(e => e.Department?.SortOrder ?? int.MaxValue).ThenBy(e => e.SortOrder).ThenBy(e => e.LastName).ToList();
         var ids = employees.Select(e => e.Id).ToList();
-        var links = (await db.EmployeeSkills.AsNoTracking().Where(l => ids.Contains(l.EmployeeId)).ToListAsync())
-            .Select(l => (l.EmployeeId, l.SkillId)).ToHashSet();
+        var linkRows = await db.EmployeeSkills.AsNoTracking().Where(l => ids.Contains(l.EmployeeId)).ToListAsync();
+        var links = linkRows.Select(l => (l.EmployeeId, l.SkillId)).ToHashSet();
+        var expiries = linkRows.Where(l => l.ExpiresOn is not null).ToDictionary(l => (l.EmployeeId, l.SkillId), l => l.ExpiresOn!.Value);
         var sections = employees.Select(e => e.Department?.Name ?? "Ohne Abteilung").Distinct().ToList();
 
         Skills.Clear();
@@ -69,7 +72,8 @@ public partial class SkillsViewModel(IDbContextFactory<PepoutDbContext> dbFactor
         Rows.Clear();
         foreach (var e in employees)
             Rows.Add(new SkillRow(e, e.Department?.Name ?? "Ohne Abteilung", sections.IndexOf(e.Department?.Name ?? "Ohne Abteilung"),
-                skills.ToDictionary(s => s.Id, s => links.Contains((e.Id, s.Id)))));
+                skills.ToDictionary(s => s.Id, s => links.Contains((e.Id, s.Id))),
+                skills.Where(s => expiries.ContainsKey((e.Id, s.Id))).ToDictionary(s => s.Id, s => expiries[(e.Id, s.Id)])));
 
         var cashName = branch.Config.CashSkill;
         var uncovered = Skills.Count(s => s.Holders == 0);
@@ -134,6 +138,20 @@ public partial class SkillsViewModel(IDbContextFactory<PepoutDbContext> dbFactor
             db.Skills.Remove(await db.Skills.FirstAsync(s => s.Id == skill.Id));
             await db.SaveChangesAsync();
         }
+        await LoadAsync();
+    }
+
+    /// <summary>Setzt oder entfernt das Ablaufdatum einer Qualifikation (z. B. Ersthelfer-Schein).</summary>
+    public async Task SetExpiryAsync(SkillRow row, int skillId, DateOnly? date)
+    {
+        await using (var db = await dbFactory.CreateDbContextAsync())
+        {
+            var link = await db.EmployeeSkills.FirstOrDefaultAsync(l => l.EmployeeId == row.Employee.Id && l.SkillId == skillId);
+            if (link is null) { Message = "Das Ablaufdatum gilt nur für Personen, die die Fähigkeit haben – erst ankreuzen."; return; }
+            link.ExpiresOn = date;
+            await db.SaveChangesAsync();
+        }
+        Message = date is null ? "Ablaufdatum entfernt." : $"Gilt bis {date:dd.MM.yyyy} – danach zählt die Fähigkeit im Wochen-Check nicht mehr.";
         await LoadAsync();
     }
 

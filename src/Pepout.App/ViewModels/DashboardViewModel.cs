@@ -326,6 +326,45 @@ public partial class DashboardViewModel : ObservableObject, IPage
             Actions.Add(new ActionItem(Palette.Warn, SymbolRegular.CalendarCancel24, $"Sonntagsruhe gefährdet bei {sundayRisk.Count} Person(en)",
                 $"Mindestens {cfg.MinFreeSundays} freie Sonntage im Jahr sind Pflicht (ArbZG §11).", "Fairness ansehen", ToPage("evaluation")));
 
+        // ---- Fristen: Probezeit/Befristung, ablaufende Qualifikationen, Verdienstgrenzen
+        var milestones = ContractRules.Milestones(yearEmployees, today);
+        if (milestones.Count > 0)
+            Actions.Add(new ActionItem(Palette.Warn, SymbolRegular.CalendarClock24, $"{milestones.Count} Frist(en) bei Mitarbeitern in den nächsten 45 Tagen",
+                string.Join(" · ", milestones.Take(3).Select(m => $"{m.Employee.DisplayName}: {m.Text}")), "Mitarbeiter öffnen", ToPage("employees")));
+
+        List<(string Who, string Skill, DateOnly On)> expiring;
+        await using (var db2 = await _dbFactory.CreateDbContextAsync())
+        {
+            var limit = today.AddDays(60);
+            var raw = await (from l in db2.EmployeeSkills.AsNoTracking()
+                             join e in db2.Employees.AsNoTracking() on l.EmployeeId equals e.Id
+                             join s in db2.Skills.AsNoTracking() on l.SkillId equals s.Id
+                             where e.BranchId == _branch.Id && e.IsActive && l.ExpiresOn != null && l.ExpiresOn <= limit
+                             orderby l.ExpiresOn
+                             select new { e.Salutation, e.LastName, Skill = s.Name, On = l.ExpiresOn!.Value }).ToListAsync();
+            expiring = [.. raw.Select(r => ($"{r.Salutation} {r.LastName}".Trim(), r.Skill, r.On))];
+        }
+        if (expiring.Count > 0)
+        {
+            var expired = expiring.Count(x => x.On < today);
+            Actions.Add(new ActionItem(expired > 0 ? Palette.Error : Palette.Warn, SymbolRegular.Certificate24,
+                expired > 0 ? $"{expired} Qualifikation(en) abgelaufen, {expiring.Count - expired} laufen bald ab" : $"{expiring.Count} Qualifikation(en) laufen in 60 Tagen ab",
+                string.Join(" · ", expiring.Take(3).Select(x => $"{x.Who}: {x.Skill} {(x.On < today ? "seit" : "bis")} {x.On:dd.MM.}")), "Fähigkeiten öffnen", ToPage("skills")));
+        }
+
+        var monthFrom = new DateOnly(today.Year, today.Month, 1);
+        var monthTo = monthFrom.AddMonths(1).AddDays(-1);
+        if (yearEmployees.Any(e => e.MonthlyEarningsLimit > 0))
+        {
+            var monthAssignments = await _weeks.LoadRangeActualAsync(_branch.Id, monthFrom, monthTo);
+            var contracts = await _weeks.LoadContractsAsync(_branch.Id);
+            var over = Earnings.ForMonth(yearEmployees, monthAssignments, cfg, today, (e, d) => ContractRules.At(e, contracts, d).HourlyRate)
+                .Where(x => x.ProjectedExceeded).ToList();
+            if (over.Count > 0)
+                Actions.Add(new ActionItem(Palette.Warn, SymbolRegular.Money24, $"{over.Count} Verdienstgrenze(n) in diesem Monat gefährdet",
+                    string.Join(" · ", over.Take(3).Select(x => $"{x.Employee.DisplayName}: {x.Projected:N0} von {x.Limit:N0} €")), "Abrechnung öffnen", ToPage("pay")));
+        }
+
         AllGood = Actions.Count == 0;
 
         // ---- Listen unten

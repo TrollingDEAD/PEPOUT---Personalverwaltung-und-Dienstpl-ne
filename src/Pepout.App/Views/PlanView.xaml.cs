@@ -36,8 +36,16 @@ public partial class PlanView : UserControl
         {
             _vm.FocusRequested += OnFocusRequested;
             _vm.PendingRequested += OnPending;
+            _vm.AutoPlanProposed += OnAutoPlan;
             Dispatcher.BeginInvoke(OnPending, System.Windows.Threading.DispatcherPriority.Loaded);
         }
+    }
+
+    private void OnAutoPlan(IReadOnlyList<AutoPlanVariant> variants, IReadOnlyDictionary<int, string> names, string standard)
+    {
+        if (_vm is null) return;
+        var vm = _vm;
+        new AutoPlanWindow(variants, names, standard, v => vm.ApplyAutoPlanAsync(v, standard)) { Owner = Window.GetWindow(this) }.ShowDialog();
     }
 
     private void OnPending()
@@ -57,7 +65,7 @@ public partial class PlanView : UserControl
 
     private void Unhook()
     {
-        if (_vm is not null) { _vm.FocusRequested -= OnFocusRequested; _vm.PendingRequested -= OnPending; }
+        if (_vm is not null) { _vm.FocusRequested -= OnFocusRequested; _vm.PendingRequested -= OnPending; _vm.AutoPlanProposed -= OnAutoPlan; }
         _vm = null;
     }
 

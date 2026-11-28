@@ -169,7 +169,27 @@ public class SkillMatrixGrid : UserControl
                 var cell = new Border { Background = Brushes.Transparent, Cursor = Cursors.Hand, BorderThickness = new Thickness(0, 0, 0.5, 0) };
                 cell.SetResourceReference(Border.BorderBrushProperty, Palette.KeyGrid);
                 cell.ToolTip = $"{row.Employee.DisplayName} · {skill.Name}: {(has ? "kann" : "kann nicht")} – klicken zum Ändern";
-                cell.Child = Dot(has);
+                var today = DateOnly.FromDateTime(DateTime.Today);
+                DateOnly? expires = row.Expiry.TryGetValue(skill.Id, out var ex) ? ex : null;
+                var expired = has && expires is { } x1 && x1 < today;
+                var soon = has && !expired && expires is { } x2 && x2 <= today.AddDays(60);
+                cell.Child = Dot(has && !expired);
+                if (has && expires is { } shown)
+                {
+                    var mark = new TextBlock
+                    {
+                        Text = expired ? "abgelaufen" : shown.ToString("dd.MM.yy"), FontSize = 8.5, Opacity = 0.85, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
+                        Foreground = expired ? Palette.Error : soon ? Palette.Warn : Brushes.Gray, IsHitTestVisible = false,
+                    };
+                    var stack = new Grid();
+                    stack.Children.Add(cell.Child);
+                    stack.Children.Add(mark);
+                    cell.Child = stack;
+                    cell.ToolTip = $"{row.Employee.DisplayName} · {skill.Name}: gilt bis {shown:dd.MM.yyyy}" + (expired ? " (abgelaufen)" : "");
+                }
+                var capturedRow = row;
+                var capturedSkill = skill.Id;
+                cell.ContextMenu = BuildMenu(vm, capturedRow, capturedSkill, has, expires);
                 var id = skill.Id;
                 cell.MouseLeftButtonUp += async (_, _) => await vm.ToggleAsync(row, id, !(row.Has.TryGetValue(id, out var cur) && cur));
                 Put(g, cell, r, 1 + i);
@@ -179,6 +199,22 @@ public class SkillMatrixGrid : UserControl
             zebra = !zebra;
         }
         return g;
+    }
+
+    private static ContextMenu BuildMenu(SkillsViewModel vm, SkillRow row, int skillId, bool has, DateOnly? expires)
+    {
+        var menu = new ContextMenu();
+        var set = new MenuItem { Header = expires is null ? "Ablaufdatum setzen …" : "Ablaufdatum ändern …", IsEnabled = has };
+        set.Click += async (_, _) =>
+        {
+            var picked = PromptWindow.AskDate("Gilt bis", $"{row.Employee.DisplayName}: bis wann gilt die Qualifikation?", expires ?? DateOnly.FromDateTime(DateTime.Today.AddYears(1)));
+            if (picked is { } date) await vm.SetExpiryAsync(row, skillId, date);
+        };
+        menu.Items.Add(set);
+        var clear = new MenuItem { Header = "Ablaufdatum entfernen", IsEnabled = expires is not null };
+        clear.Click += async (_, _) => await vm.SetExpiryAsync(row, skillId, null);
+        menu.Items.Add(clear);
+        return menu;
     }
 
     private static Border Dot(bool on)
